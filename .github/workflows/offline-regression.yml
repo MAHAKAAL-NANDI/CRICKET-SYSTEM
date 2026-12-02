@@ -1,0 +1,34 @@
+name: Offline regression suite
+on:
+  push:
+    branches: [main]
+    paths:
+      - "*.py"
+      - "resource_b/**"
+      - "resource_a/**"
+      - "source_name_aliases.json"
+      - ".github/workflows/offline-regression.yml"
+  pull_request:
+    paths:
+      - "*.py"
+      - "resource_b/**"
+      - "resource_a/**"
+      - "source_name_aliases.json"
+      - ".github/workflows/offline-regression.yml"
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile all Python modules
+        run: |
+          python -m py_compile skyfair247_source.py skyfair247_alert.py match_identity.py match_processing.py resource_b/cleanup_completed_matches.py
+      - name: Run full offline regression suite
+        run: |
+          python -m unittest -v test_skyfair247_source test_match_identity test_match_processing test_resource_a_matching test_resource_b_current_cleanup test_alert_delivery
