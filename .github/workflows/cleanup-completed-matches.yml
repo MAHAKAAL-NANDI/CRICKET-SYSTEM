@@ -1,0 +1,54 @@
+name: Skyfair247 Resource B — Explicit Finished Cleanup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+  push:
+    branches: [main, controlled-e2e-test]
+    paths: ["skyfair247_source.py", "resource_b/cleanup_completed_matches.py", "test_skyfair247_source.py", ".github/workflows/cleanup-completed-matches.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: skyfair247-watchlist-writer
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate live feed and cleanup code
+        run: |
+          python -m py_compile skyfair247_source.py resource_b/cleanup_completed_matches.py match_identity.py match_processing.py
+          python -m unittest -v test_skyfair247_source.py test_match_identity.py test_match_processing.py test_resource_b_current_cleanup.py
+      - name: Preview Resource B cleanup
+        run: python resource_b/cleanup_completed_matches.py --dry-run
+      - name: Remove explicitly finished matches
+        run: python resource_b/cleanup_completed_matches.py
+      - name: Commit master list and rebuild manifests
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Matches.txt resource_a/deciding_set_matches.json resource_b/completed_match_cleanup.json
+          if [ -f resource_b/completed_results.json ]; then
+            git add resource_b/completed_results.json
+          fi
+          if git diff --cached --quiet; then
+            echo "No tracked cleanup-state change; no push-back."
+            exit 0
+          fi
+          changed="$(git diff --cached --name-only)"
+          while IFS= read -r path; do
+            case "$path" in
+              Matches.txt|resource_a/deciding_set_matches.json|resource_b/completed_match_cleanup.json|resource_b/completed_results.json) ;;
+              *) echo "Unexpected staged path: $path"; exit 1 ;;
+            esac
+          done <<EOF
+          $changed
+          EOF
+          git commit -m "Remove explicitly finished Skyfair247 matches"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin HEAD:"$GITHUB_REF_NAME"
