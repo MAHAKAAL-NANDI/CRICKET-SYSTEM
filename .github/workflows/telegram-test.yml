@@ -13,7 +13,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python - <<'PY'
-          import json, os, urllib.request
+          import json, os, urllib.request, urllib.error
           token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
           chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
           if not token or not chat_id:
@@ -28,8 +28,15 @@ jobs:
               headers={"Content-Type": "application/json"},
               method="POST",
           )
-          with urllib.request.urlopen(req, timeout=20) as response:
-              result = json.load(response)
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              try:
+                  result = json.loads(error.read().decode("utf-8"))
+              except Exception:
+                  raise SystemExit(f"Telegram HTTP error: {error.code}")
+              raise SystemExit("Telegram rejected the test message: " + str(result.get("description", f"HTTP {error.code}")))
           if not result.get("ok"):
               raise SystemExit("Telegram rejected the test message: " + str(result.get("description", "unknown error")))
           print("TELEGRAM_TEST_SENT")
