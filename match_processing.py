@@ -225,3 +225,5 @@ def load_resource_matches(resource, master_path="Matches.txt"):
 
 if __name__ == "__main__":
     compile_match_outputs()
+
+# New-repository bootstrap: compile both resource manifests from Matches.txt in Actions.
