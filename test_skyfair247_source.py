@@ -1,0 +1,140 @@
+import tempfile
+import unittest
+import io
+import urllib.error
+from unittest.mock import patch
+from pathlib import Path
+from skyfair247_source import fetch_board, fetch_live_board, SkyfairFetchError, parse_skyfair_lines, parse_live_rows, is_deciding_set_started, is_confirmed_finished
+
+class SkyfairSnapshotTests(unittest.TestCase):
+    def test_stable_key_does_not_depend_on_row_order(self):
+        rows = ["A Player | B Player | live | 1-1 | 6-4,3-6,1-0 | ATP Test",
+                "C Player | D Player | active | 0-0 | | WTA Test"]
+        self.assertEqual({m.event_key for m in parse_skyfair_lines(rows)},
+                         {m.event_key for m in parse_skyfair_lines(list(reversed(rows)))})
+    def test_deciding_set_accepts_zero_zero_when_third_set_score_is_present(self):
+        between = parse_skyfair_lines(["A Player | B Player | live | 1-1 | 6-4,3-6 | ATP Test"])[0]
+        zero_zero = parse_skyfair_lines(["A Player | B Player | live | 1-1 | 6-4,3-6,0-0 | ATP Test"])[0]
+        started = parse_skyfair_lines(["A Player | B Player | live | 1-1 | 6-4,3-6,1-0 | ATP Test"])[0]
+        explicit = parse_skyfair_lines(["A Player | B Player | deciding_set | 1-1 | 6-4,3-6 | ATP Test"])[0]
+        self.assertFalse(is_deciding_set_started(between))
+        self.assertTrue(is_deciding_set_started(zero_zero))
+        self.assertTrue(is_deciding_set_started(started))
+        self.assertTrue(is_deciding_set_started(explicit))
+    def test_finished_is_explicit(self):
+        live = parse_skyfair_lines(["A Player | B Player | live | 1-1 | 6-4,3-6,2-1 | ATP Test"])[0]
+        done = parse_skyfair_lines(["A Player | B Player | finished | 2-1 | 6-4,3-6,6-3 | ATP Test"])[0]
+        self.assertFalse(is_confirmed_finished(live))
+        self.assertTrue(is_confirmed_finished(done))
+
+    def test_live_api_zero_zero_third_set_triggers_immediately(self):
+        rows = [
+            {"runnerName1":"A Player","runnerName2":"B Player","CompetionName":"ATP Test",
+             "eventId":"123","isInPlay":1,"score":"(1) 0 - 0 (1)"},
+            {"runnerName1":"C Player","runnerName2":"D Player","CompetionName":"WTA Test",
+             "eventId":"124","isInPlay":1,"score":"(0) 3 - 6 (0)"},
+        ]
+        matches = parse_live_rows(rows)
+        self.assertEqual(matches[0].sets, (1, 1))
+        self.assertTrue(is_deciding_set_started(matches[0]))
+        self.assertFalse(is_deciding_set_started(matches[1]))
+
+    def test_explicit_feed_set_three_status_allows_zero_zero_score(self):
+        row = {"runnerName1":"A Player","runnerName2":"B Player","CompetionName":"ATP Test",
+               "eventId":"set3-123","isInPlay":1,"status":"SET_3","score":"(1) 0 - 0 (1)"}
+        match = parse_live_rows([row])[0]
+        self.assertEqual(match.status, "deciding_set")
+        self.assertTrue(is_deciding_set_started(match))
+
+    def test_live_api_nonzero_deciding_game_score_triggers(self):
+        row = {"runnerName1":"A Player","runnerName2":"B Player","CompetionName":"ATP Test",
+               "eventId":"123","isInPlay":1,"score":"(1) 1 - 0 (1)"}
+        match = parse_live_rows([row])[0]
+        self.assertTrue(is_deciding_set_started(match))
+
+    def test_live_api_requires_terminal_set_count_for_cleanup(self):
+        rows = [
+            {"runnerName1":"A Player","runnerName2":"B Player","CompetionName":"ATP Test",
+             "eventId":"123","isInPlay":0,"score":"(2) 6 - 4 (1)"},
+            {"runnerName1":"C Player","runnerName2":"D Player","CompetionName":"WTA Test",
+             "eventId":"124","isInPlay":0,"score":""},
+            {"runnerName1":"E Player","runnerName2":"F Player","CompetionName":"ATP Test 2",
+             "eventId":"125","isInPlay":1,"score":"(2) 6 - 4 (1)"},
+        ]
+        matches = parse_live_rows(rows)
+        self.assertTrue(is_confirmed_finished(matches[0]))
+        self.assertFalse(is_confirmed_finished(matches[1]))
+        self.assertFalse(is_confirmed_finished(matches[2]))
+
+    def test_unknown_live_score_does_not_create_deciding_or_finished(self):
+        row = {"runnerName1":"A Player","runnerName2":"B Player","CompetionName":"ATP Test",
+               "eventId":"123","isInPlay":0,"score":"score pending"}
+        match = parse_live_rows([row])[0]
+        self.assertFalse(is_confirmed_finished(match))
+        self.assertFalse(is_deciding_set_started(match))
+
+
+    def test_live_feed_bypasses_intermediary_cache(self):
+        with patch("skyfair247_source.urllib.request.urlopen",
+                   return_value=io.BytesIO(b'{"2":[]}')) as fetch:
+            with patch("skyfair247_source.time.time_ns", return_value=123456789):
+                self.assertEqual(fetch_live_board(retries=0), [])
+        request = fetch.call_args.args[0]
+        self.assertIn("_=123456789", request.full_url)
+        self.assertEqual(request.get_header("Cache-control"), "no-cache, no-store, max-age=0")
+        self.assertEqual(request.get_header("Pragma"), "no-cache")
+
+    def test_live_feed_retries_transient_network_error(self):
+        with patch("skyfair247_source.urllib.request.urlopen",
+                   side_effect=[urllib.error.URLError("temporary"), io.BytesIO(b'{"2":[]}')]) as fetch:
+            with patch("skyfair247_source.time.sleep"):
+                self.assertEqual(fetch_live_board(retries=1), [])
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_live_feed_raises_after_bounded_retry_exhaustion(self):
+        with patch("skyfair247_source.urllib.request.urlopen",
+                   side_effect=urllib.error.URLError("offline")):
+            with patch("skyfair247_source.time.sleep"):
+                with self.assertRaises(SkyfairFetchError):
+                    fetch_live_board(retries=1)
+
+    def test_missing_snapshot_fails_closed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(FileNotFoundError):
+                fetch_board(Path(folder) / "missing.txt")
+    def test_unknown_status_and_duplicate_identity_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_skyfair_lines(["A Player | B Player | maybe | 1-1 | | ATP Test"])
+        with self.assertRaises(ValueError):
+            parse_skyfair_lines(["A Player | B Player | live | 1-1 | | ATP Test",
+                                 "B Player | A Player | finished | 2-0 | | ATP Test"])
+
+    def test_live_status_label_is_live_even_when_is_in_play_flag_is_false(self):
+        row = {"runnerName1":"Radu Albot","runnerName2":"Jack Loge","CompetionName":"ATP Test",
+               "eventId":"radu-jack","isInPlay":0,"status":"LIVE","score":"(1) 0 - 0 (1)"}
+        match = parse_live_rows([row])[0]
+        self.assertEqual(match.status, "live")
+        self.assertTrue(is_deciding_set_started(match))
+
+    def test_in_play_status_label_is_live_even_when_flag_is_false(self):
+        row = {"runnerName1":"Player One","runnerName2":"Player Two","CompetionName":"ATP Test",
+               "eventId":"status-live","isInPlay":0,"eventStatus":"IN_PLAY","score":"(1) 0 - 0 (1)"}
+        match = parse_live_rows([row])[0]
+        self.assertEqual(match.status, "live")
+        self.assertTrue(is_deciding_set_started(match))
+
+
+    def test_unknown_api_schema_is_reported_as_recoverable_feed_error(self):
+        with patch("skyfair247_source.urllib.request.urlopen",
+                   return_value=io.BytesIO(b'{"unexpected":[]}')):
+            with self.assertRaises(SkyfairFetchError):
+                fetch_live_board(retries=0)
+
+    def test_http_403_is_reported_as_feed_error_not_unhandled_exception(self):
+        error = urllib.error.HTTPError("https://example.test", 403, "blocked", {}, None)
+        with patch("skyfair247_source.urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(SkyfairFetchError):
+                fetch_live_board(retries=0)
+
+if __name__ == "__main__":
+    unittest.main()
