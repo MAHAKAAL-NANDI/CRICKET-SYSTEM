@@ -1,35 +1,32 @@
-# Skyfair247 Tennis Alerts
+# Cricket Market Monitor
 
-A free GitHub Actions + Telegram workflow for tracking a manually maintained tennis watchlist.
+A read-only live cricket Match Odds volume monitor using Skyfair247 as the intended source.
 
-## Components
-- **Resource A:** polls the Skyfair247 live feed during each workflow run and sends one Telegram message when a watched best-of-three match reaches the deciding set.
-- **Resource B:** removes only an exact tournament/player pair when the feed explicitly reports a terminal best-of-three set count and the match is not in play.
-- **Manifest compiler:** builds and validates independent Resource A and Resource B JSON manifests from `Matches.txt`.
+## Intended operation
+1. The operator supplies the two team names at the start of a live match.
+2. The monitor resolves one exact Skyfair247 event and its Match Odds market.
+3. It polls once every 60 seconds.
+4. Telegram receives one initial message; later updates edit the same message.
+5. A final update is sent and monitoring stops only after the market is confirmed closed.
 
-## Required GitHub Actions secrets
-In this repository, add:
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_CHAT_ID`
+## Volume integrity
+- TOTAL VOLUME is the market-level cumulative matched amount.
+- Team amounts appear only when Skyfair247 explicitly supplies cumulative matched/traded volume for each runner.
+- Back/lay ladder sizes are available liquidity, not matched volume.
+- Never divide market total between teams or infer allocations.
 
-Never put either value in a committed file or chat message.
+## Current readiness
+NOT LIVE / NOT DEPLOYED. The Skyfair247 cricket event-list and market-book endpoints and their response schemas have not been verified. The tennis feed endpoint is not a cricket endpoint; changing its sport ID is not an acceptable substitute.
 
-## Timing and limitations
-Both scheduled workflows use a five-minute GitHub Actions cron. Resource A polls every 10 seconds for up to 280 seconds per run. GitHub Actions is not real-time; queue delays and source-feed refresh delays mean exact-second delivery cannot be guaranteed.
+This repository currently contains the tested source-independent monitor core and a strict parser for a captured Betfair-shaped market-book object. It does not yet contain a verified Skyfair247 HTTP adapter, live event resolver, scheduled runtime, or configured Telegram bot.
 
-The current source adapter uses the observed Skyfair247 endpoint `https://sky.api247.live/api8/getskyfairallevents/2`. If Skyfair247 omits a fixture from that feed, this code cannot alert on it. Diagnostics record which watchlist rows were not present. No unverified alternate feed endpoint is assumed.
+No scheduled workflow is enabled. This prevents an unverified monitor from appearing operational.
 
-The alert rule currently treats a live scoreboard with one set each and score `(1) 0 - 0 (1)` as the start of set three. This depends on Skyfair247's scoreboard semantics; it should be checked against live feed observations. An explicit `SET_3` status also qualifies.
+## Isolation
+This repository is cricket-only. It uses no tennis code, tennis Telegram bot, tennis secrets, or tennis workflow. Runtime configuration must use separate secrets:
+- CRICKET_TELEGRAM_BOT_TOKEN
+- CRICKET_TELEGRAM_CHAT_ID
 
-## Watchlist
-`Matches.txt` is the master list. Keep tournament section headings and player pairs. Resource B deletes only confirmed exact matches; missing or ambiguous rows are retained.
+Never commit secrets or paste tokens into chat.
 
-## Setup
-1. Add the two Telegram secrets under **Settings → Secrets and variables → Actions**.
-2. Open **Actions** and enable workflows if GitHub asks.
-3. Run **Compile Skyfair247 Resource Inputs** first.
-4. Run **Skyfair247 Resource A — Deciding-Set Alerts** manually to verify the feed and Telegram delivery.
-5. Check the run log and diagnostics before relying on scheduled alerts.
-
-## Safety
-The first alert run is not proof that every match is present in the provider feed. Check `WATCHLIST_ITEM_RESULT` diagnostics and Telegram delivery logs. Never treat a missing match as completed.
+See CRICKET_MONITOR_STATUS.md for exact implementation and deployment gates.
