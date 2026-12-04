@@ -46,3 +46,11 @@ Obtain a documented or directly observable unauthenticated Skyfair247 cricket re
 - The configuration is read-only and encodes the strict volume policy: explicit market total only; explicit per-runner traded totals only; never infer team allocations from ladder sizes or split the market total.
 - The core test workflow for commit `61d5a72da05341fee9020cf0880064b9facdb187` completed successfully (GitHub Actions run `47421414687`, conclusion `success`).
 - This is target preconfiguration, not live monitoring. No source adapter or scheduled poller has been enabled because the page does not expose a verified machine-readable market-book endpoint in the accessible response.
+
+
+## Source-side ownership boundary (2026-12-05)
+- Operator is configuring Telegram separately. This repository work is limited to Skyfair247 event discovery, Match Odds market retrieval, matched-volume parsing, one-minute polling, and source-side tests. Do not create, request, or configure Telegram credentials in this work.
+- Exact team identities are now explicit in `config/target_event.json`: Sydney Sixers W and Perth Scorchers W.
+- Re-opened the exact Skyfair247 URL. The page confirms the event, Cricket category, and Match Odds market, but its publicly extractable page contains no market prices, market matched total, runner traded totals, or machine-readable endpoint reference.
+- Search indexing of the event page does not change that: pre-match identity is visible, but not a usable source payload. Public pages on similarly branded alternate domains are not accepted as proof of the `skyfair247.live` feed contract.
+- Source integration remains blocked pending a directly verified response from the exact Skyfair247 host. Do not substitute Betfair API, another domain, guessed paths, or ladder sizes.
