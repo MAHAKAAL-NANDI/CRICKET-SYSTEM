@@ -5,6 +5,8 @@
   "event_id": "36394714",
   "market_id": "1.266451025",
   "event_name": "Sydney Sixers W v Perth Scorchers W",
+  "team_a": "Sydney Sixers W",
+  "team_b": "Perth Scorchers W",
   "market_name": "Match Odds",
   "poll_interval_seconds": 60,
   "read_only": true,
