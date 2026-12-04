@@ -25,3 +25,17 @@
 3. Do not split market total matched volume between teams.
 4. Do not use available Back/Lay sizes as traded volume.
 5. Do not enable scheduled polling until source parsing and Telegram delivery pass an end-to-end test.
+
+
+## Skyfair247 event-page inspection (2026-12-05)
+- Operator-supplied public event page: https://skyfair247.live/event?type=4&id=36394714&market=1.266451025
+- Public page resolves to **Sydney Sixers W v Perth Scorchers W**.
+- Page navigation identifies the sport as Cricket and the selected market as Match Odds.
+- Confirmed page identifiers: event `36394714`, market `1.266451025`, page parameter `type=4`.
+- The publicly readable page content exposes the event/market labels and betting-slip shell, but does not expose a machine-readable market-book response, cumulative market matched total, or per-runner traded totals.
+- Searches for the exact event/market IDs and public Skyfair247 cricket API documentation did not reveal a verifiable endpoint/schema.
+- A public third-party exchange API description is not proof that Skyfair247 uses that API; it must not be substituted as the source contract.
+- Therefore this event validates the URL identity and market selection, but does **not** yet validate a polling endpoint or the required volume fields.
+
+### Next source gate
+Obtain a documented or directly observable unauthenticated Skyfair247 cricket response for (a) event discovery and (b) this event's Match Odds market book. Only then implement the HTTP adapter and test the actual response. Do not enable scheduled polling before this gate passes.
