@@ -39,3 +39,10 @@
 
 ### Next source gate
 Obtain a documented or directly observable unauthenticated Skyfair247 cricket response for (a) event discovery and (b) this event's Match Odds market book. Only then implement the HTTP adapter and test the actual response. Do not enable scheduled polling before this gate passes.
+
+
+## Upcoming-match preconfiguration (2026-12-05)
+- Added `config/target_event.json` with the operator-supplied Skyfair247 event ID, Match Odds market ID, event name, sport type, and 60-second polling target.
+- The configuration is read-only and encodes the strict volume policy: explicit market total only; explicit per-runner traded totals only; never infer team allocations from ladder sizes or split the market total.
+- The core test workflow for commit `61d5a72da05341fee9020cf0880064b9facdb187` completed successfully (GitHub Actions run `47421414687`, conclusion `success`).
+- This is target preconfiguration, not live monitoring. No source adapter or scheduled poller has been enabled because the page does not expose a verified machine-readable market-book endpoint in the accessible response.
