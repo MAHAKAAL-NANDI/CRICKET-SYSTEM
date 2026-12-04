@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Send a test message using cricket-only secrets
+      - name: Send a test message using the cricket bot token
         env:
           BOT_TOKEN: ${{ secrets.CRICKET_TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CRICKET_TELEGRAM_CHAT_ID }}
+          CHAT_ID: "1834313082"
         run: |
           python - <<'PY'
           import json
@@ -24,10 +24,10 @@ jobs:
 
           token = os.environ.get("BOT_TOKEN", "")
           chat_id = os.environ.get("CHAT_ID", "")
-          if not token or not chat_id:
+          if not token:
               raise SystemExit(
-                  "Missing CRICKET_TELEGRAM_BOT_TOKEN or CRICKET_TELEGRAM_CHAT_ID. "
-                  "Add both under this repository's Settings > Secrets and variables > Actions."
+                  "Missing CRICKET_TELEGRAM_BOT_TOKEN. "
+                  "Add it under this repository's Settings > Secrets and variables > Actions."
               )
 
           message = (
