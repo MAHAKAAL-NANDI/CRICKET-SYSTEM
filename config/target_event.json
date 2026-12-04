@@ -1,0 +1,17 @@
+{
+  "source": "skyfair247",
+  "source_url": "https://skyfair247.live/event?type=4&id=36394714&market=1.266451025",
+  "sport_type": 4,
+  "event_id": "36394714",
+  "market_id": "1.266451025",
+  "event_name": "Sydney Sixers W v Perth Scorchers W",
+  "market_name": "Match Odds",
+  "poll_interval_seconds": 60,
+  "read_only": true,
+  "volume_policy": {
+    "market_total": "Only report the source's explicit cumulative matched volume",
+    "team_totals": "Only report explicit per-runner cumulative traded volume",
+    "never_use": ["back_lay_available_sizes", "equal_split_of_market_total", "estimated_team_allocation"]
+  },
+  "status": "target_identified_source_adapter_pending"
+}
