@@ -42,5 +42,4 @@ def format_report(snapshot: MarketSnapshot, team_a: str, team_b: str,
         lines.append("TEAM-WISE MATCHED VOLUME = NOT AVAILABLE FROM SOURCE")
     if snapshot.observed_at:
         lines.extend(["", f"Updated: {snapshot.observed_at}"])
-    return "
-".join(lines)
+    return "\n".join(lines)
