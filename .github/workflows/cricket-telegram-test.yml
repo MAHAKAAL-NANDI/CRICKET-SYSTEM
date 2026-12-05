@@ -14,7 +14,7 @@ jobs:
       - name: Send a test message using the cricket bot credentials
         env:
           BOT_TOKEN: ${{ secrets.CRICKET_TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CRICKET_TELEGRAM_CHAT_ID }}
+          CHAT_ID: "1834313082"
         run: |
           python - <<'PY'
           import json
@@ -28,8 +28,6 @@ jobs:
           missing = []
           if not token:
               missing.append("CRICKET_TELEGRAM_BOT_TOKEN")
-          if not chat_id:
-              missing.append("CRICKET_TELEGRAM_CHAT_ID")
           if missing:
               raise SystemExit(
                   "Missing repository Actions secret(s): " + ", ".join(missing)
