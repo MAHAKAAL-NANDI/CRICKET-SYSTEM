@@ -31,7 +31,7 @@ def test_skyfair_source_stays_disabled_until_schema_verified(tmp_path):
     path = tmp_path / "source.json"
     path.write_text(json.dumps({
         "source": "skyfair247",
-        "reporting_mode": "single_market_total_matched",
+        "reporting_mode": "team_level_traded_volume",
         "source_verification": {
             "api_endpoint_discovered": False,
             "response_schema_verified": False
@@ -39,3 +39,38 @@ def test_skyfair_source_stays_disabled_until_schema_verified(tmp_path):
     }), encoding="utf-8")
     with pytest.raises(StartupBlocked, match="not verified"):
         verify_source_ready(path)
+
+
+def test_skyfair_stays_blocked_without_runner_volume_and_worker_proof(tmp_path):
+    path = tmp_path / "source.json"
+    path.write_text(json.dumps({
+        "source": "skyfair247",
+        "reporting_mode": "team_level_traded_volume",
+        "source_verification": {
+            "api_endpoint_discovered": True,
+            "response_schema_verified": True,
+            "team_level_traded_volume_verified": False,
+            "continuous_one_second_sampling_verified": False,
+            "telegram_five_minute_edit_loop_verified": False,
+            "live_polling_enabled": False
+        }
+    }), encoding="utf-8")
+    with pytest.raises(StartupBlocked, match="have not all passed verification"):
+        verify_source_ready(path)
+
+
+def test_source_ready_requires_every_gate_to_be_explicitly_true(tmp_path):
+    path = tmp_path / "source.json"
+    path.write_text(json.dumps({
+        "source": "skyfair247",
+        "reporting_mode": "team_level_traded_volume",
+        "source_verification": {
+            "api_endpoint_discovered": True,
+            "response_schema_verified": True,
+            "team_level_traded_volume_verified": True,
+            "continuous_one_second_sampling_verified": True,
+            "telegram_five_minute_edit_loop_verified": True,
+            "live_polling_enabled": True
+        }
+    }), encoding="utf-8")
+    assert verify_source_ready(path)["source"] == "skyfair247"
