@@ -2,7 +2,13 @@
   "source": "skyfair247",
   "sport": "cricket",
   "match_limit_per_day": 2,
-  "match_selection": "operator_selected",
+  "match_selection": "operator_selected_allowlist_only",
+  "selection_policy": {
+    "only_operator_selected_matches_may_be_monitored": true,
+    "auto_add_matches_from_feed": false,
+    "send_telegram_for_unselected_matches": false,
+    "empty_selection_means_no_match_alerts": true
+  },
   "poll_interval_seconds": 300,
   "read_only": true,
   "reporting_mode": "single_market_total_matched",
@@ -26,7 +32,8 @@
   "telegram": {
     "initial_send_once": true,
     "subsequent_updates": "edit_same_message",
-    "chat_id_configured": false
+    "chat_id_configured": false,
+    "selected_matches_only": true
   },
   "status": "SOURCE_SELECTED_ENDPOINT_DISCOVERY_REQUIRED"
 }
