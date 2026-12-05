@@ -54,3 +54,7 @@ This repository is cricket-only. It does not share code, workflows, secrets, mat
 Never commit secrets or paste tokens into chat.
 
 See CRICKET_MONITOR_STATUS.md for diagnostic findings and production gates.
+
+## Free server preparation
+
+A cricket-only Oracle Cloud Always Free VM preparation guide and fail-closed preflight script are in [`deploy/oracle-free/`](deploy/oracle-free/README.md). These files do not start polling. Live deployment remains blocked until a real market-data provider response and adapter are verified.
