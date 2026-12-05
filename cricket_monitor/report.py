@@ -26,6 +26,9 @@ def format_report(snapshot: MarketSnapshot, team_a: str = "", team_b: str = "",
     lines = [
         f"🏏 {title}",
         "",
+        f"{team_a or 'Team A'} matched volume: NOT PROVIDED BY SKYFAIR",
+        f"{team_b or 'Team B'} matched volume: NOT PROVIDED BY SKYFAIR",
+        "",
         f"MARKET TOTAL MATCHED: {_money(snapshot.total_matched, snapshot.currency)}"
         f"{_movement(snapshot.total_matched, previous.total_matched if previous else None)}",
         f"Market status: {snapshot.market_status}",
