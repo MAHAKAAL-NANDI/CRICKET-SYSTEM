@@ -1,5 +1,5 @@
-"""Human-readable volume report with movement vs the previous poll."""
-from .models import MarketSnapshot, team_volume
+"""Human-readable report that never confuses runner totals with side-specific flow."""
+from .models import MarketSnapshot
 
 
 def _money(value, currency):
@@ -21,25 +21,18 @@ def _movement(current, previous):
 
 def format_report(snapshot: MarketSnapshot, team_a: str, team_b: str,
                   previous: MarketSnapshot | None = None) -> str:
+    """Report market total only; runner totals cannot satisfy back+opponent-lay."""
     currency = snapshot.currency
+    previous_total = previous.total_matched if previous else None
     lines = [
         f"🏏 {team_a} vs {team_b}",
         "",
-        f"TOTAL VOLUME = {_money(snapshot.total_matched, currency)}"
-        f"{_movement(snapshot.total_matched, previous.total_matched if previous else None)}",
+        f"TOTAL MATCHED VOLUME = {_money(snapshot.total_matched, currency)}"
+        f"{_movement(snapshot.total_matched, previous_total)}",
         "",
+        "TEAM A (A BACK + B LAY) = NOT AVAILABLE FROM VERIFIED SOURCE",
+        "TEAM B (B BACK + A LAY) = NOT AVAILABLE FROM VERIFIED SOURCE",
     ]
-    a_now = team_volume(snapshot, team_a)
-    b_now = team_volume(snapshot, team_b)
-    a_prev = team_volume(previous, team_a) if previous else None
-    b_prev = team_volume(previous, team_b) if previous else None
-    if a_now is not None and b_now is not None:
-        lines.extend([
-            f"{team_a} = {_money(a_now, currency)}{_movement(a_now, a_prev)}",
-            f"{team_b} = {_money(b_now, currency)}{_movement(b_now, b_prev)}",
-        ])
-    else:
-        lines.append("TEAM-WISE MATCHED VOLUME = NOT AVAILABLE FROM SOURCE")
     if snapshot.observed_at:
         lines.extend(["", f"Updated: {snapshot.observed_at}"])
     return "\n".join(lines)
