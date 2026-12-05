@@ -1,0 +1,6 @@
+# Template only. Do not put real credentials in this file or commit it.
+# Future runtime should read secrets from a root-owned file with mode 0600.
+CRICKET_TELEGRAM_BOT_TOKEN=
+CRICKET_TELEGRAM_CHAT_ID=
+MARKET_PROVIDER=
+MARKET_PROVIDER_API_KEY=
