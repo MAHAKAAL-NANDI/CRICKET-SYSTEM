@@ -1,12 +1,12 @@
 {
   "source": "skyfair247",
-  "source_url": "https://skyfair247.live/event?type=4&id=36382960&market=1.266484568",
+  "source_url": "https://www.faire247.live/d/dash/fullmarket/4/36394714/1.266451025",
   "sport_type": 4,
-  "event_id": "36382960",
-  "market_id": "1.266484568",
-  "event_name": null,
-  "team_a": null,
-  "team_b": null,
+  "event_id": "36394714",
+  "market_id": "1.266451025",
+  "event_name": "Sydney Sixers W v Perth Scorchers W",
+  "team_a": "Sydney Sixers W",
+  "team_b": "Perth Scorchers W",
   "market_name": "Match Odds",
   "poll_interval_seconds": 60,
   "read_only": true,
@@ -19,5 +19,5 @@
       "estimated_team_allocation"
     ]
   },
-  "status": "target_ids_updated_source_adapter_pending"
+  "status": "target_configured_source_adapter_pending"
 }
