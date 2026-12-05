@@ -1,24 +1,30 @@
-# Cricket Market Monitor — Betwatch Design
+# Cricket Market Monitor — Betfair Exchange Design
 
 ## User workflow
-Use Betwatch as the sole data provider. Monitor up to two operator-selected cricket matches per day. Resolve each match from Betwatch cricket event data; never carry over Skyfair event or market identifiers.
+Use Betfair Exchange as the sole data provider. Monitor up to two operator-selected cricket matches per day. Discover event and market identifiers from Betfair itself; never reuse Skyfair or Betwatch identifiers.
 
 ## Polling and Telegram
-- Poll every 300 seconds (5 minutes).
+- Check selected markets every 300 seconds (5 minutes).
 - Send one initial Telegram message and edit the same message on later polls.
 - Stop when the market is confirmed closed or settled.
-- Keep market updates disabled until a real Betwatch cricket response has been verified end-to-end.
+- Keep polling and recurring Telegram updates disabled until account access and a real cricket Match Odds response are verified.
+
+## Authentication and latency
+Betfair API requests require an Application Key and session token. A Delayed key is available for development and returns data with variable delay (1–180 seconds); delayed Stream API messages are conflated to a three-minute interval. A Live key is inactive by default and requires account verification plus a one-off £499 activation fee, per Betfair's official developer guidance. Do not claim live/real-time service until the user's key mode is confirmed.
 
 ## Data contract
-Normalize event identity, market identity, market status, team/runner names, market-level matched volume, optional runner-level matched volume, currency, and observation timestamp.
+Use Betfair's explicit market-level tv for total market traded volume and runner-level tv / EX_TRADED_VOL for each selection's cumulative traded volume. Label runner values as runner total matched.
 
-Runner-level cumulative matched volume must be labelled as runner total. It must not be represented as a Back/Lay split. The cross-side formulas require explicit matched Back and matched Lay values for both runners.
+The user's desired cross-side calculations:
+- Team A = A Back + B Lay
+- Team B = B Back + A Lay
 
-## Provider verification gate
-The official Betwatch API page shows a football live endpoint example and advertises all-sport API access, but this repository does not yet have a verified cricket endpoint, authentication contract, or cricket payload schema. Do not infer a cricket URL by replacing the sport segment in a football URL. Obtain the actual cricket API contract and a real cricket Match Odds response before implementing the adapter.
-
-## Cost and execution constraints
-The API trial is limited to 14 days and 1,000 requests. It is not a permanent free live feed. The published API plan starts at €100/month. Do not create paid subscriptions, fixed-IP hosting, or Oracle resources without explicit approval.
+must not be fabricated from the aggregate market stream. They are unavailable unless four explicit side-specific aggregate matched values are supplied. Available back/lay liquidity is not matched money and must never be substituted.
 
 ## Activation gate
-Keep polling and Telegram market updates disabled until API access, cricket event discovery, market parsing, and Telegram end-to-end behavior have all passed.
+Keep polling and Telegram market updates disabled until:
+1. API credentials are available securely.
+2. The account key mode and actual delay are verified.
+3. A real cricket Match Odds market is discovered from Betfair.
+4. Market and runner traded-volume fields are parsed and tested.
+5. Telegram end-to-end updates pass.
