@@ -5,35 +5,36 @@
   "match_selection": "operator_selected",
   "poll_interval_seconds": 300,
   "read_only": true,
+  "reporting_mode": "single_market_total_matched",
   "authentication": {
     "required": ["BETFAIR_APP_KEY", "BETFAIR_SESSION_TOKEN"],
     "credentials_configured": false
   },
   "data_access": {
     "india_api_ip_access": "RESTRICTED_BY_BETFAIR",
-    "delayed_key_runner_total_matched": false,
     "delayed_key_market_total_matched": true,
+    "delayed_key_runner_total_matched": false,
     "live_key_read_only_access": "RESTRICTED_NOT_APPROVED_FOR_GENERAL_READ_ONLY_USE",
     "live_key_activation_fee_gbp": 499,
     "live_access_verified": false
   },
   "required_reporting": {
-    "market_total": "Delayed key may provide market-level total matched",
-    "team_a": "Runner total matched unavailable through delayed key",
-    "team_b": "Runner total matched unavailable through delayed key",
-    "back_lay_split": "Do not infer or fabricate"
+    "market_total": "Report the single market-level total matched value only",
+    "team_a": "Not requested",
+    "team_b": "Not requested",
+    "back_lay_split": "Not requested; never infer"
   },
   "volume_policy": {
     "never_use": [
       "available_back_sizes",
       "available_lay_sizes",
+      "estimated_matched_volume",
       "runner_total_as_back_or_lay_split",
-      "equal_split_of_market_total",
-      "estimated_team_allocation"
+      "equal_split_of_market_total"
     ]
   },
-  "api_contract_status": "BLOCKED_INDIA_API_IP_RESTRICTION_AND_RUNNER_VOLUME_ACCESS",
+  "api_contract_status": "MARKET_TOTAL_SUPPORTED_BY_DELAYED_KEY_BUT_INDIA_API_ACCESS_RESTRICTED",
   "polling_enabled": false,
   "telegram_market_updates_enabled": false,
-  "status": "BETFAIR_NOT_VIABLE_FOR_THIS_READ_ONLY_MONITOR_FROM_INDIA"
+  "status": "WAITING_FOR_LAWFUL_BETFAIR_API_ACCESS"
 }
