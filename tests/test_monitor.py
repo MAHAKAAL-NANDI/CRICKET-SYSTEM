@@ -1,7 +1,7 @@
 import asyncio
 
-from cricket_monitor.models import MarketSnapshot, RunnerVolume
-from cricket_monitor.monitor import monitor_match
+from cricket_monitor.models import MarketSnapshot, RunnerVolume, RunnerLiquidity
+from cricket_monitor.monitor import monitor_match, monitor_liquidity_match
 
 
 class SequenceSource:
@@ -148,3 +148,54 @@ def test_missing_runner_volume_never_sends_a_market_total_as_team_volume():
 
     assert telegram.sent == []
     assert telegram.edited == []
+
+
+def liquidity_snap(status, a_back, a_lay, b_back, b_lay):
+    return MarketSnapshot(
+        "A v B", status, 1000,
+        (RunnerVolume("A"), RunnerVolume("B")),
+        liquidity=(
+            RunnerLiquidity("A", a_back, a_lay),
+            RunnerLiquidity("B", b_back, b_lay),
+        ),
+    )
+
+
+def test_liquidity_monitor_uses_requested_cross_team_formula_and_edits_same_message():
+    snapshots = [
+        liquidity_snap("OPEN", 100, 20, 50, 10),
+        liquidity_snap("OPEN", 105, 21, 53, 11),
+        liquidity_snap("OPEN", 110, 22, 56, 12),
+        liquidity_snap("OPEN", 115, 23, 59, 13),
+        liquidity_snap("OPEN", 120, 24, 62, 14),
+        liquidity_snap("OPEN", 130, 25, 70, 15),
+        liquidity_snap("CLOSED", 130, 25, 70, 15),
+    ]
+    source = SequenceSource(snapshots)
+    telegram = TelegramRecorder()
+    clock = FakeClock()
+
+    message_id = asyncio.run(
+        monitor_liquidity_match(
+            source, telegram, "A", "B",
+            sample_interval_seconds=1,
+            report_interval_seconds=5,
+            clock=clock,
+            sleep=clock.sleep,
+        )
+    )
+
+    assert message_id == 77
+    assert source.calls == 7
+    assert len(telegram.sent) == 1
+    assert len(telegram.edited) == 2
+    assert all(mid == 77 for mid, _ in telegram.edited)
+    first = telegram.sent[0]
+    assert "TEAM A COMBINED (Back A + Lay B): ₹110.00" in first
+    assert "TEAM B COMBINED (Back B + Lay A): ₹70.00" in first
+    latest = telegram.edited[0][1]
+    assert "TEAM A COMBINED (Back A + Lay B): ₹145.00" in latest
+    assert "TEAM B COMBINED (Back B + Lay A): ₹95.00" in latest
+    assert "Change since last report: +₹35.00" in latest
+    assert "Change since last report: +₹25.00" in latest
+    assert "NOT matched/traded money" in latest
