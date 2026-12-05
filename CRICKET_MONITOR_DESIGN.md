@@ -1,24 +1,24 @@
-# Cricket Market Monitor — Design
+# Cricket Market Monitor — Betwatch Design
 
 ## User workflow
-The operator supplies the two team names once at the start of a live match. The monitor resolves the exact event and Match Odds market from Skyfair247, then polls every 60 seconds until the market is confirmed closed.
+Use Betwatch as the sole data provider. Monitor up to two operator-selected cricket matches per day. Resolve each match from Betwatch cricket event data; never carry over Skyfair event or market identifiers.
 
-## Telegram behavior
-- Send one initial message.
-- Edit that same message for each subsequent poll.
-- Include total market matched volume and movement since the previous poll.
-- Include each team's cumulative matched volume only if the feed exposes explicit runner-level traded volume.
-- Send a final status and stop when the market is confirmed closed.
+## Polling and Telegram
+- Poll every 300 seconds (5 minutes).
+- Send one initial Telegram message and edit the same message on later polls.
+- Stop when the market is confirmed closed or settled.
+- Keep market updates disabled until a real Betwatch cricket response has been verified end-to-end.
 
 ## Data contract
-A normalized snapshot contains event identity, market identity, market status, event/team names, market-level total matched volume, optional runner-level matched volume, currency, and observation timestamp.
+Normalize event identity, market identity, market status, team/runner names, market-level matched volume, optional runner-level matched volume, currency, and observation timestamp.
 
-Back/lay odds and available sizes are liquidity fields. They must never be mapped to matched-volume fields.
+Runner-level cumulative matched volume must be labelled as runner total. It must not be represented as a Back/Lay split. The cross-side formulas require explicit matched Back and matched Lay values for both runners.
 
-## Source discovery gate
-Before the Skyfair adapter is written, capture actual Skyfair247 cricket responses for:
-1. Cricket event list or in-play event discovery.
-2. Selected event's available markets.
-3. Exact Match Odds market book.
+## Provider verification gate
+The official Betwatch API page shows a football live endpoint example and advertises all-sport API access, but this repository does not yet have a verified cricket endpoint, authentication contract, or cricket payload schema. Do not infer a cricket URL by replacing the sport segment in a football URL. Obtain the actual cricket API contract and a real cricket Match Odds response before implementing the adapter.
 
-Verify endpoint paths, authentication requirements, field names, status semantics, currency units, and update cadence from those responses. Do not guess any of them.
+## Cost and execution constraints
+The API trial is limited to 14 days and 1,000 requests. It is not a permanent free live feed. The published API plan starts at €100/month. Do not create paid subscriptions, fixed-IP hosting, or Oracle resources without explicit approval.
+
+## Activation gate
+Keep polling and Telegram market updates disabled until API access, cricket event discovery, market parsing, and Telegram end-to-end behavior have all passed.
