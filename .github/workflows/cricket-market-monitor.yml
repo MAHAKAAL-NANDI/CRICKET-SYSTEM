@@ -36,11 +36,12 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           config = json.loads(Path("config/selected_matches.json").read_text())
           matches = config.get("matches", [])
           active = isinstance(matches, list) and 0 < len(matches) <= 2
-          with open("$GITHUB_OUTPUT", "a") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write(f"has_matches={'true' if active else 'false'}\n")
           print(f"Selected matches: {len(matches) if isinstance(matches, list) else 'invalid'}; active={active}")
           PY
