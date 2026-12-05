@@ -1,3 +1,4 @@
+import math
 import pytest
 from cricket_monitor.skyfair_adapter import SourceSchemaError, parse_market_book
 
@@ -20,6 +21,11 @@ def test_rejects_non_match_odds_market():
     with pytest.raises(SourceSchemaError): parse_market_book(payload, "Falcons", "Tigers")
 
 
+def test_rejects_missing_market_type():
+    payload = market(); del payload["marketName"]
+    with pytest.raises(SourceSchemaError): parse_market_book(payload, "Falcons", "Tigers")
+
+
 def test_rejects_missing_or_ambiguous_team_runner():
     payload = market(); payload["runners"].append({"runnerName": "Falcons", "totalMatched": 2})
     with pytest.raises(SourceSchemaError): parse_market_book(payload, "Falcons", "Tigers")
@@ -34,6 +40,17 @@ def test_never_accepts_available_back_size_as_matched_volume():
     assert snapshot.runners[1].total_matched is None
 
 
-def test_rejects_negative_or_invalid_matched_volume():
-    payload = market(); payload["runners"][0]["totalMatched"] = -1
+@pytest.mark.parametrize("bad", [-1, float("nan"), float("inf"), True, "not-a-number"])
+def test_rejects_invalid_matched_volume(bad):
+    payload = market(); payload["runners"][0]["totalMatched"] = bad
     with pytest.raises(SourceSchemaError): parse_market_book(payload, "Falcons", "Tigers")
+
+
+def test_rejects_unsupported_market_status():
+    payload = market(); payload["status"] = "INPLAY"
+    with pytest.raises(SourceSchemaError): parse_market_book(payload, "Falcons", "Tigers")
+
+
+def test_rejects_same_or_empty_team_names():
+    with pytest.raises(SourceSchemaError): parse_market_book(market(), "Falcons", "falcons")
+    with pytest.raises(SourceSchemaError): parse_market_book(market(), "", "Tigers")
