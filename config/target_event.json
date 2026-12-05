@@ -1,38 +1,32 @@
 {
-  "source": "betfair_exchange",
+  "source": "skyfair247",
   "sport": "cricket",
   "match_limit_per_day": 2,
   "match_selection": "operator_selected",
   "poll_interval_seconds": 300,
   "read_only": true,
   "reporting_mode": "single_market_total_matched",
-  "required_environment": [
-    "BETFAIR_APP_KEY",
-    "BETFAIR_SESSION_TOKEN",
-    "BETFAIR_MARKET_ID",
-    "BETFAIR_EVENT_NAME",
-    "CRICKET_TELEGRAM_BOT_TOKEN",
-    "CRICKET_TELEGRAM_CHAT_ID"
-  ],
-  "data_access": {
-    "india_api_ip_access": "RESTRICTED_BY_BETFAIR",
-    "delayed_key_market_total_matched": null,
-    "delayed_key_market_total_matched_verification": "MUST_BE_CONFIRMED_FROM_A_PERMITTED_REAL_RESPONSE",
-    "live_key_read_only_access": "NOT_CONFIRMED",
-    "api_access_verified": false,
-    "market_total_field_verified": false
+  "market_page_pattern": "https://skyfair247.live/event?type=4&id={event_id}&market={market_id}",
+  "alternate_full_market_page_pattern": "https://www.faire247.live/d/dash/fullmarket/4/{event_id}/{market_id}",
+  "source_verification": {
+    "public_market_page_displays_market_level_matched_value": true,
+    "api_endpoint_discovered": false,
+    "response_schema_verified": false,
+    "live_polling_enabled": false
   },
   "volume_policy": {
-    "accepted_field": "MarketBook.totalMatched only",
+    "accepted_field": "explicit Skyfair247 Match Odds market-level matched total only",
     "never_use": [
-      "runner.totalMatched",
-      "available_to_back_sizes",
-      "available_to_lay_sizes",
-      "estimated_volume",
-      "inferred_or_split_volume"
+      "runner totals",
+      "back/lay available liquidity",
+      "sum of runner volumes unless source contract explicitly proves this is market total",
+      "estimated or inferred volume"
     ]
   },
-  "polling_enabled": false,
-  "telegram_market_updates_enabled": false,
-  "status": "CODE_READY_ACCESS_BLOCKED"
+  "telegram": {
+    "initial_send_once": true,
+    "subsequent_updates": "edit_same_message",
+    "chat_id_configured": false
+  },
+  "status": "SOURCE_SELECTED_ENDPOINT_DISCOVERY_REQUIRED"
 }
