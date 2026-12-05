@@ -10,14 +10,22 @@
   "market_name": "Match Odds",
   "poll_interval_seconds": 60,
   "read_only": true,
+  "required_reporting": {
+    "market_total": "Explicit cumulative matched volume",
+    "team_a": "Sydney Sixers W back matched + Perth Scorchers W lay matched",
+    "team_b": "Perth Scorchers W back matched + Sydney Sixers W lay matched"
+  },
   "volume_policy": {
-    "market_total": "Only report the source's explicit cumulative matched volume",
-    "team_totals": "Only report explicit per-runner cumulative traded volume",
     "never_use": [
-      "back_lay_available_sizes",
+      "available_back_sizes",
+      "available_lay_sizes",
+      "runner_total_matched_as_back_or_lay_split",
       "equal_split_of_market_total",
       "estimated_team_allocation"
     ]
   },
-  "status": "target_configured_source_adapter_pending"
+  "source_access": "guest",
+  "status": "BLOCKED_NO_VERIFIED_GUEST_MATCHED_SIDE_FEED",
+  "polling_enabled": false,
+  "telegram_market_updates_enabled": false
 }
