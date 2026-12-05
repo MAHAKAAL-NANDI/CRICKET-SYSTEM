@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Send a test message using the cricket bot token
+      - name: Send a test message using the cricket bot credentials
         env:
           BOT_TOKEN: ${{ secrets.CRICKET_TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: "1834313082"
+          CHAT_ID: ${{ secrets.CRICKET_TELEGRAM_CHAT_ID }}
         run: |
           python - <<'PY'
           import json
@@ -25,15 +25,20 @@ jobs:
 
           token = os.environ.get("BOT_TOKEN", "")
           chat_id = os.environ.get("CHAT_ID", "")
+          missing = []
           if not token:
+              missing.append("CRICKET_TELEGRAM_BOT_TOKEN")
+          if not chat_id:
+              missing.append("CRICKET_TELEGRAM_CHAT_ID")
+          if missing:
               raise SystemExit(
-                  "Missing CRICKET_TELEGRAM_BOT_TOKEN. "
-                  "Add it under this repository's Settings > Secrets and variables > Actions."
+                  "Missing repository Actions secret(s): " + ", ".join(missing)
+                  + ". Add them under Settings > Secrets and variables > Actions."
               )
 
           message = (
-              "🏏 Cricket Market Monitor\n"
-              "Telegram connection test successful.\n"
+              "🏏 Cricket Market Monitor\\n"
+              "Telegram connection test successful.\\n"
               "This is the separate cricket bot; live market monitoring is not enabled yet."
           )
           data = urllib.parse.urlencode({
@@ -50,7 +55,6 @@ jobs:
               with urllib.request.urlopen(request, timeout=20) as response:
                   result = json.loads(response.read().decode("utf-8"))
           except urllib.error.HTTPError as exc:
-              # Show Telegram's response description without exposing the bot URL/token.
               try:
                   body = json.loads(exc.read().decode("utf-8"))
                   description = body.get("description", "Telegram HTTP error")
@@ -61,9 +65,8 @@ jobs:
               raise SystemExit(f"Telegram request failed: {type(exc).__name__}") from None
 
           if not result.get("ok"):
-              # Do not print the request URL or token.
               description = result.get("description", "Telegram rejected the request")
-              raise SystemExit(f"Telegram rejected the test: {description}")
+              raise SystemExit(f"Telegram rejected the test: {description}") from None
 
           sent = result.get("result", {})
           print("Telegram test message sent successfully.")
