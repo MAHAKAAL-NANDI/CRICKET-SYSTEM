@@ -62,7 +62,7 @@ jobs:
                   with urllib.request.urlopen(req, timeout=20) as response:
                       js = response.read(5_000_000).decode("utf-8", "replace")
                   for needle in ("getEventData", "getMarketBook", "getMarketData", "marketDetails",
-                                 "getdataendpoint", "market-data", "totalMatched", "matched", "getprembook", "getskyfairallevents"):
+                                 "getdataendpoint", "messageType===ve.l.matchOdds", "market-data", "totalMatched", "matched", "getprembook", "getskyfairallevents"):
                       positions = [m.start() for m in re.finditer(re.escape(needle), js, re.I)][:3]
                       for pos in positions:
                           snippet = js[max(0,pos-240):min(len(js),pos+520)]
@@ -129,6 +129,24 @@ jobs:
                               }, ensure_ascii=True))
           except Exception as exc:
               print(f"event-data API probe failed ({type(exc).__name__}: {exc})")
+
+          # Check whether Skyfair exposes its public socket configuration without an account.
+          try:
+              endpoint_url = "https://api.nginx0.com/api1/getdataendpoint"
+              endpoint_payload = json.dumps({"id": "", "token": ""}).encode()
+              endpoint_headers = dict(headers)
+              endpoint_headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(endpoint_url, data=endpoint_payload, headers=endpoint_headers, method="POST")
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  endpoint_raw = response.read(200_000).decode("utf-8", "replace")
+                  print(f"socket-config API: HTTP {response.status}; bytes={len(endpoint_raw)}")
+              endpoint_data = json.loads(endpoint_raw)
+              print("socket-config top-level keys:", sorted(endpoint_data.keys()) if isinstance(endpoint_data, dict) else type(endpoint_data).__name__)
+              socket_config = endpoint_data.get("data", {}).get("socketEndpoint", {}) if isinstance(endpoint_data, dict) and isinstance(endpoint_data.get("data"), dict) else {}
+              print("socket-config fields:", sorted(socket_config.keys()) if isinstance(socket_config, dict) else type(socket_config).__name__)
+              print("socket-config available:", bool(isinstance(socket_config, dict) and socket_config.get("baseUrl") and socket_config.get("path")))
+          except Exception as exc:
+              print(f"socket-config API probe failed ({type(exc).__name__}: {exc})")
 
           print("Discovery complete. API contract remains unverified unless a Match Odds market-level totalMatched is present.")
 
