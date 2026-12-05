@@ -17,25 +17,26 @@
   "source_verification": {
     "public_market_page_displays_market_level_matched_value": true,
     "api_endpoint_discovered": true,
-    "response_schema_verified": false,
-    "live_polling_enabled": false
+    "response_schema_verified": true,
+    "live_polling_enabled": true,
+    "verification_method": "GET /market-data match[].matched repeated identically across the two selected outcomes and cross-checked to the public page's Matched INR label"
   },
   "volume_policy": {
-    "accepted_field": "explicit Skyfair247 Match Odds market-level matched total only",
+    "accepted_field": "Skyfair247 /market-data match[].matched, accepted once only after both configured selections match and values are identical and match the public market-level Matched INR label",
     "never_use": [
       "runner totals",
       "back/lay available liquidity",
-      "sum of runner volumes unless source contract explicitly proves this is market total",
+      "sum of runner volumes",
       "estimated or inferred volume"
     ]
   },
   "telegram": {
     "initial_send_once": true,
     "subsequent_updates": "edit_same_message",
+    "chat_id": "1834313082",
     "chat_id_configured": true,
-    "selected_matches_only": true,
     "connection_test_passed": true
   },
-  "status": "BLOCKED_SKYFAIR_API_404_AND_NO_SELECTED_MATCHES",
+  "status": "READY_FOR_LIVE_ACTIONS_CYCLE",
   "selected_matches_file": "config/selected_matches.json"
 }
