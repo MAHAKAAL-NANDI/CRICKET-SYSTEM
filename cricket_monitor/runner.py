@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 
+from .models import team_volume
 from .report import format_report
 from .skyfair_adapter import get_snapshot
 from .telegram import TelegramClient
@@ -58,8 +59,20 @@ def verify_source_ready(path: Path = SOURCE_CONFIG) -> dict:
         raise StartupBlocked("Configured source is not Skyfair247.")
     if not verification.get("api_endpoint_discovered") or not verification.get("response_schema_verified"):
         raise StartupBlocked("Skyfair247 API endpoint and response schema are not verified; monitoring is disabled.")
-    if config.get("reporting_mode") != "single_market_total_matched":
-        raise StartupBlocked("Unsafe reporting mode; expected market-level matched total only.")
+    required_checks = (
+        "team_level_traded_volume_verified",
+        "continuous_one_second_sampling_verified",
+        "telegram_five_minute_edit_loop_verified",
+    )
+    if any(verification.get(check) is not True for check in required_checks):
+        raise StartupBlocked(
+            "Skyfair team-level traded volume and the continuous one-second/five-minute worker "
+            "have not all passed verification; Telegram market updates remain disabled."
+        )
+    if config.get("reporting_mode") != "team_level_traded_volume":
+        raise StartupBlocked("Unsafe reporting mode; expected verified team-level traded volume.")
+    if verification.get("live_polling_enabled") is not True:
+        raise StartupBlocked("Live polling is explicitly disabled until all source and worker checks pass.")
     return config
 
 
@@ -93,6 +106,13 @@ def main() -> None:
         snapshot = get_snapshot(str(item["event_id"]), str(item["market_id"]), str(item["team_a"]), str(item["team_b"]))
         if snapshot.market_status == "UNKNOWN":
             raise StartupBlocked("Skyfair market status could not be verified; refusing an ambiguous update.")
+        team_a_volume = team_volume(snapshot, str(item["team_a"]))
+        team_b_volume = team_volume(snapshot, str(item["team_b"]))
+        if team_a_volume is None or team_b_volume is None:
+            raise StartupBlocked(
+                "Skyfair did not provide separately verified cumulative traded volume for both teams; "
+                "no Telegram message was sent or edited."
+            )
         report = format_report(snapshot, item["team_a"], item["team_b"])
         message_id = prior.get("message_id")
         if message_id is None:
