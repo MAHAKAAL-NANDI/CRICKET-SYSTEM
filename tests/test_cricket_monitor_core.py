@@ -1,38 +1,27 @@
-from cricket_monitor.models import MarketSnapshot, RunnerVolume, team_volume
+from cricket_monitor.models import MarketSnapshot
 from cricket_monitor.report import format_report
 
 
-def test_market_and_runner_totals_are_reported_with_clear_labels():
-    snap = MarketSnapshot("A v B", "OPEN", 850000, (RunnerVolume("A", 510000), RunnerVolume("B", 340000)))
+def test_report_contains_only_market_level_total_matched():
+    snap = MarketSnapshot("A v B", "OPEN", 850000, ())
     text = format_report(snap, "A", "B")
-    assert "MARKET TOTAL MATCHED = ₹850,000.00" in text
-    assert "RUNNER TOTAL MATCHED (not Back/Lay split):" in text
-    assert "A = ₹510,000.00" in text
-    assert "B = ₹340,000.00" in text
-    assert "Team A = A Back + B Lay: NOT AVAILABLE FROM THIS DATA" in text
-    assert "Team B = B Back + A Lay: NOT AVAILABLE FROM THIS DATA" in text
+    assert "MARKET TOTAL MATCHED: ₹850,000.00" in text
+    assert "Market status: OPEN" in text
+    assert "RUNNER" not in text
+    assert "BACK" not in text
+    assert "LAY" not in text
+    assert "A =" not in text
+    assert "B =" not in text
 
 
-def test_runner_totals_show_movement_but_are_never_mislabelled_as_back_lay():
-    previous = MarketSnapshot("A v B", "OPEN", 800, (RunnerVolume("A", 350), RunnerVolume("B", 450)))
-    current = MarketSnapshot("A v B", "OPEN", 900, (RunnerVolume("A", 400), RunnerVolume("B", 500)))
-    text = format_report(current, "A", "B", previous)
-    assert "MARKET TOTAL MATCHED = ₹900.00 ↑" in text
-    assert "A = ₹400.00 ↑" in text
-    assert "B = ₹500.00 ↑" in text
-    assert "Team A = A Back + B Lay: NOT AVAILABLE FROM THIS DATA" in text
-    assert "Team B = B Back + A Lay: NOT AVAILABLE FROM THIS DATA" in text
-
-
-def test_runner_name_match_is_exact_case_insensitive():
-    snap = MarketSnapshot("A v B", "OPEN", 10, (RunnerVolume("Team A", 4),))
-    assert team_volume(snap, "team a") == 4
-    assert team_volume(snap, "A") is None
-
-
-def test_missing_runner_or_market_totals_are_not_fabricated():
+def test_missing_market_total_is_reported_as_unavailable():
     snap = MarketSnapshot("A v B", "OPEN", None, ())
     text = format_report(snap, "A", "B")
-    assert "MARKET TOTAL MATCHED = N/A" in text
-    assert "A = N/A" in text
-    assert "B = N/A" in text
+    assert "N/A (field not supplied by source)" in text
+    assert "0.00" not in text
+
+
+def test_closed_and_settled_statuses_are_terminal():
+    assert MarketSnapshot("A v B", "CLOSED", 10, ()).is_closed
+    assert MarketSnapshot("A v B", "SETTLED", 10, ()).is_closed
+    assert not MarketSnapshot("A v B", "OPEN", 10, ()).is_closed
