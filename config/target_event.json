@@ -1,15 +1,29 @@
 {
-  "source": "betwatch",
+  "source": "betfair_exchange",
   "sport": "cricket",
   "match_limit_per_day": 2,
   "match_selection": "operator_selected",
   "poll_interval_seconds": 300,
   "read_only": true,
+  "authentication": {
+    "required": [
+      "BETFAIR_APP_KEY",
+      "BETFAIR_SESSION_TOKEN"
+    ],
+    "live_key_required_for_real_time": true,
+    "credentials_configured": false
+  },
+  "data_access": {
+    "delayed_key": "development_only_variable_delay_1_to_180_seconds",
+    "delayed_stream_conflation_seconds": 180,
+    "live_key_activation_fee_gbp": 499,
+    "live_access_verified": false
+  },
   "required_reporting": {
-    "market_total": "Explicit cumulative matched volume, if supplied",
-    "team_a": "Explicit runner-level cumulative matched volume, labelled as runner total",
-    "team_b": "Explicit runner-level cumulative matched volume, labelled as runner total",
-    "back_lay_split": "Only report if Betwatch explicitly supplies the four matched-side values"
+    "market_total": "Betfair market traded volume (tv), if supplied",
+    "team_a": "Betfair runner traded volume (EX_TRADED_VOL/tv), labelled runner total",
+    "team_b": "Betfair runner traded volume (EX_TRADED_VOL/tv), labelled runner total",
+    "back_lay_split": "Unavailable for aggregate market flow; only report separately when explicitly available for the user's own matched orders"
   },
   "volume_policy": {
     "never_use": [
@@ -20,9 +34,8 @@
       "estimated_team_allocation"
     ]
   },
-  "api_contract_status": "BLOCKED_UNVERIFIED_CRICKET_ENDPOINT_AND_AUTH",
-  "api_key_configured": false,
+  "api_contract_status": "OFFICIAL_BETFAIR_API_DOCUMENTED_AWAITING_ACCOUNT_ACCESS_AND_CRICKET_MARKET_TEST",
   "polling_enabled": false,
   "telegram_market_updates_enabled": false,
-  "status": "BETWATCH_SELECTED_AWAITING_VERIFIED_CRICKET_API_ACCESS"
+  "status": "BETFAIR_SELECTED_AWAITING_APP_KEY_SESSION_AND_VERIFIED_CRICKET_MARKET"
 }
