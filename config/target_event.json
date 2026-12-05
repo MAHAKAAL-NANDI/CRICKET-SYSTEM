@@ -1,19 +1,15 @@
 {
-  "source": "skyfair247",
-  "source_url": "https://www.faire247.live/d/dash/fullmarket/4/36394714/1.266451025",
-  "sport_type": 4,
-  "event_id": "36394714",
-  "market_id": "1.266451025",
-  "event_name": "Sydney Sixers W v Perth Scorchers W",
-  "team_a": "Sydney Sixers W",
-  "team_b": "Perth Scorchers W",
-  "market_name": "Match Odds",
+  "source": "betwatch",
+  "sport": "cricket",
+  "match_limit_per_day": 2,
+  "match_selection": "operator_selected",
   "poll_interval_seconds": 300,
   "read_only": true,
   "required_reporting": {
-    "market_total": "Explicit cumulative matched volume",
-    "team_a": "Sydney Sixers W back matched + Perth Scorchers W lay matched",
-    "team_b": "Perth Scorchers W back matched + Sydney Sixers W lay matched"
+    "market_total": "Explicit cumulative matched volume, if supplied",
+    "team_a": "Explicit runner-level cumulative matched volume, labelled as runner total",
+    "team_b": "Explicit runner-level cumulative matched volume, labelled as runner total",
+    "back_lay_split": "Only report if Betwatch explicitly supplies the four matched-side values"
   },
   "volume_policy": {
     "never_use": [
@@ -24,8 +20,9 @@
       "estimated_team_allocation"
     ]
   },
-  "source_access": "guest",
-  "status": "BLOCKED_NO_VERIFIED_GUEST_MATCHED_SIDE_FEED",
+  "api_contract_status": "BLOCKED_UNVERIFIED_CRICKET_ENDPOINT_AND_AUTH",
+  "api_key_configured": false,
   "polling_enabled": false,
-  "telegram_market_updates_enabled": false
+  "telegram_market_updates_enabled": false,
+  "status": "BETWATCH_SELECTED_AWAITING_VERIFIED_CRICKET_API_ACCESS"
 }
