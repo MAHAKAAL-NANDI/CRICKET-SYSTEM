@@ -27,3 +27,7 @@ Polling is disabled. Recurring Telegram market updates are disabled. A replaceme
 
 ## Data integrity
 Never use available liquidity or estimates as matched volume. Never infer Team A = A Back + B Lay or Team B = B Back + A Lay from aggregate runner totals.
+
+
+## Replacement-provider investigation — 2026-12-05
+Sportbex documents a cricket market endpoint with market and per-runner `totalMatched` fields. This is technically compatible with runner-total fallback reporting, but production access requires a paid plan and server-IP whitelisting. Its trial panel is separate and does not prove free unattended polling access. No adapter was added and no source was activated. No free provider has yet been verified against all requirements (live matched volume, India access, unattended polling, no paid server/account dependency).
