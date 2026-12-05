@@ -1,5 +1,5 @@
-"""Human-readable report that never confuses runner totals with side-specific flow."""
-from .models import MarketSnapshot
+"""Human-readable report with clearly separated runner and side-specific volumes."""
+from .models import MarketSnapshot, team_volume
 
 
 def _money(value, currency):
@@ -21,17 +21,26 @@ def _movement(current, previous):
 
 def format_report(snapshot: MarketSnapshot, team_a: str, team_b: str,
                   previous: MarketSnapshot | None = None) -> str:
-    """Report market total only; runner totals cannot satisfy back+opponent-lay."""
+    """Show per-runner totalMatched only as runner volume, never as back/lay split."""
     currency = snapshot.currency
     previous_total = previous.total_matched if previous else None
+    a_volume = team_volume(snapshot, team_a)
+    b_volume = team_volume(snapshot, team_b)
+    previous_a = team_volume(previous, team_a) if previous else None
+    previous_b = team_volume(previous, team_b) if previous else None
     lines = [
         f"🏏 {team_a} vs {team_b}",
         "",
-        f"TOTAL MATCHED VOLUME = {_money(snapshot.total_matched, currency)}"
+        f"MARKET TOTAL MATCHED = {_money(snapshot.total_matched, currency)}"
         f"{_movement(snapshot.total_matched, previous_total)}",
         "",
-        "TEAM A (A BACK + B LAY) = NOT AVAILABLE FROM VERIFIED SOURCE",
-        "TEAM B (B BACK + A LAY) = NOT AVAILABLE FROM VERIFIED SOURCE",
+        "RUNNER TOTAL MATCHED (not Back/Lay split):",
+        f"{team_a} = {_money(a_volume, currency)}{_movement(a_volume, previous_a)}",
+        f"{team_b} = {_money(b_volume, currency)}{_movement(b_volume, previous_b)}",
+        "",
+        "ORIGINAL BACK + OPPOSING LAY FORMULAS:",
+        "Team A = A Back + B Lay: NOT AVAILABLE FROM THIS DATA",
+        "Team B = B Back + A Lay: NOT AVAILABLE FROM THIS DATA",
     ]
     if snapshot.observed_at:
         lines.extend(["", f"Updated: {snapshot.observed_at}"])
