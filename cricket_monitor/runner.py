@@ -1,17 +1,18 @@
-"""Fail-closed Skyfair247 launcher for operator-selected cricket matches.
-
-No match is monitored unless it is explicitly present in config/selected_matches.json
-and the Skyfair247 source contract has been verified.
-"""
+"""One-cycle Skyfair247 Match Odds monitor for operator-selected cricket matches."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
+from .report import format_report
+from .skyfair_adapter import get_snapshot
+from .telegram import TelegramClient
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_CONFIG = ROOT / "config" / "target_event.json"
 SELECTION_CONFIG = ROOT / "config" / "selected_matches.json"
+STATE_CONFIG = ROOT / "config" / "monitor_state.json"
 
 
 class StartupBlocked(RuntimeError):
@@ -25,7 +26,6 @@ def load_selected_matches(path: Path = SELECTION_CONFIG) -> list[dict]:
         raise StartupBlocked("No operator-selected matches configured.") from None
     except (OSError, json.JSONDecodeError):
         raise StartupBlocked("Selected-match configuration is unreadable.") from None
-
     if not isinstance(payload, dict) or not isinstance(payload.get("matches"), list):
         raise StartupBlocked("Selected-match configuration must contain a matches array.")
     matches = payload["matches"]
@@ -33,7 +33,6 @@ def load_selected_matches(path: Path = SELECTION_CONFIG) -> list[dict]:
         raise StartupBlocked("No operator-selected matches; no Telegram alerts will be sent.")
     if len(matches) > 2:
         raise StartupBlocked("At most two operator-selected matches are allowed per day.")
-
     required = ("event_id", "market_id", "team_a", "team_b")
     seen = set()
     for item in matches:
@@ -64,15 +63,52 @@ def verify_source_ready(path: Path = SOURCE_CONFIG) -> dict:
     return config
 
 
+def _load_state() -> dict:
+    try:
+        value = json.loads(STATE_CONFIG.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {"matches": {}}
+    except (OSError, json.JSONDecodeError):
+        return {"matches": {}}
+
+
+def _save_state(state: dict) -> None:
+    STATE_CONFIG.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def main() -> None:
-    # Validate selection first. Empty selection must never send a Telegram message.
     matches = load_selected_matches()
-    verify_source_ready()
-    # A live adapter is deliberately not wired until the verified response contract
-    # is implemented and tested. Do not fall back to the legacy Betfair adapter.
-    raise StartupBlocked(
-        f"{len(matches)} selected match(es) found, but the Skyfair247 live adapter is not yet available."
-    )
+    config = verify_source_ready()
+    token = os.environ.get("CRICKET_TELEGRAM_BOT_TOKEN", "")
+    chat_id = str(config.get("telegram", {}).get("chat_id", "1834313082"))
+    if not token:
+        raise StartupBlocked("CRICKET_TELEGRAM_BOT_TOKEN is not configured.")
+    telegram = TelegramClient(token, chat_id)
+    state = _load_state()
+    state.setdefault("matches", {})
+    for item in matches:
+        key = f"{item['event_id']}:{item['market_id']}"
+        prior = state["matches"].get(key, {})
+        if prior.get("closed"):
+            continue
+        snapshot = get_snapshot(str(item["event_id"]), str(item["market_id"]), str(item["team_a"]), str(item["team_b"]))
+        if snapshot.market_status == "UNKNOWN":
+            raise StartupBlocked("Skyfair market status could not be verified; refusing an ambiguous update.")
+        report = format_report(snapshot, item["team_a"], item["team_b"])
+        message_id = prior.get("message_id")
+        if message_id is None:
+            message_id = telegram.send(report)
+        elif prior.get("last_report") != report:
+            telegram.edit(int(message_id), report)
+        state["matches"][key] = {
+            "message_id": int(message_id),
+            "last_report": report,
+            "last_total_matched": snapshot.total_matched,
+            "market_status": snapshot.market_status,
+            "closed": snapshot.is_closed,
+        }
+        _save_state(state)
+        print(f"Updated selected match {key}; market status {snapshot.market_status}.")
+    print("Skyfair Match Odds polling cycle completed.")
 
 
 if __name__ == "__main__":
