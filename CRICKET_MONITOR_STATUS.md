@@ -93,3 +93,10 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - The event identity is Sydney Sixers W v Perth Scorchers W, as previously identified from this event page.
 - This is target configuration only. The Skyfair247 cricket market-book HTTP endpoint and response schema remain unverified; no live polling is enabled and no market/team volume is claimed.
 - Next gate: obtain and validate the page's actual market-book response, including explicit cumulative market matched volume and any explicit per-runner matched volume. Do not infer team amounts from Back/Lay available liquidity.
+
+## Public-page source discovery workflow (2026-12-05)
+- Added `.github/workflows/skyfair-source-discovery.yml`, a manual GitHub Actions diagnostic.
+- It fetches the two operator-supplied public event/market pages from a GitHub-hosted runner, inspects referenced public JavaScript bundles, and reports candidate API route paths while omitting query strings.
+- Candidate routes are explicitly unverified and must not be used as an API contract until the actual response is captured and validated.
+- The workflow has not yet been run. This chat connection cannot dispatch GitHub Actions runs.
+- This avoids asking the operator to create or upload a HAR file. One manual workflow run is the remaining diagnostic step available without browser DevTools access.
