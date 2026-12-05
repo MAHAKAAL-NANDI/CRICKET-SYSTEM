@@ -1,0 +1,87 @@
+name: Skyfair browser-side API verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/skyfair-browser-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Capture only the public Match Odds response fields
+        env:
+          EVENT_URL: https://skyfair247.live/event?type=4&id=36394714&market=1.266451025
+        run: |
+          python - <<'PY'
+          import asyncio, json, os
+          from playwright.async_api import async_playwright
+
+          async def main():
+              captured = []
+              async with async_playwright() as p:
+                  browser = await p.chromium.launch(headless=True)
+                  context = await browser.new_context(
+                      user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+                  )
+                  page = await context.new_page()
+
+                  async def on_response(response):
+                      if "getEventData" not in response.url:
+                          return
+                      item = {"status": response.status, "url_path": "/api8/getEventData"}
+                      try:
+                          payload = await response.json()
+                          item["top_level_type"] = type(payload).__name__
+                          records = payload.get("data", []) if isinstance(payload, dict) else payload
+                          if isinstance(records, dict):
+                              records = [records]
+                          if not isinstance(records, list):
+                              records = []
+                          item["record_count"] = len(records)
+                          matches = []
+                          for record in records:
+                              if not isinstance(record, dict) or record.get("marketName") != "Match Odds":
+                                  continue
+                              matches.append({
+                                  "marketName": record.get("marketName"),
+                                  "marketId": record.get("marketId"),
+                                  "status": record.get("status"),
+                                  "totalMatched": record.get("totalMatched"),
+                                  "field_names": sorted(record.keys()),
+                              })
+                          item["match_odds_records"] = matches
+                      except Exception as exc:
+                          item["body_parse_error"] = type(exc).__name__
+                      captured.append(item)
+
+                  page.on("response", on_response)
+                  try:
+                      await page.goto(os.environ["EVENT_URL"], wait_until="domcontentloaded", timeout=45000)
+                      await page.wait_for_timeout(15000)
+                  except Exception as exc:
+                      print("PAGE_NAVIGATION:", type(exc).__name__)
+                  print("CAPTURED_EVENT_DATA:", json.dumps(captured, ensure_ascii=True))
+                  await browser.close()
+
+              if not captured:
+                  raise SystemExit("No getEventData response was observed in the browser session.")
+              if not any(x.get("status") == 200 and any(m.get("marketName") == "Match Odds" and m.get("totalMatched") is not None for m in x.get("match_odds_records", [])) for x in captured):
+                  raise SystemExit("Browser session did not verify an explicit Match Odds market-level totalMatched value.")
+
+          asyncio.run(main())
+          PY
