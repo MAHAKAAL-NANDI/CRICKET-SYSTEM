@@ -30,7 +30,7 @@ class TelegramRecorder:
 
 class FakeClock:
     def __init__(self):
-        self.now = 0
+        self.now = 0.0
 
     def __call__(self):
         return self.now
@@ -99,6 +99,30 @@ def test_samples_every_second_but_edits_only_on_five_minute_boundary():
     assert "A matched volume: ₹105.00" in five_minute_report
     assert "A increase since previous report: ₹5.00" in five_minute_report
     assert "B increase since previous report: ₹10.00" in five_minute_report
+
+
+def test_sampler_compensates_for_fetch_latency_instead_of_drifting():
+    clock = FakeClock()
+    starts = []
+
+    class SlowSource:
+        async def snapshot(self, team_a, team_b):
+            starts.append(clock())
+            await clock.sleep(0.4)
+            status = "CLOSED" if len(starts) == 3 else "OPEN"
+            return snap(status, 10 + len(starts), 20 + len(starts))
+
+    telegram = TelegramRecorder()
+    asyncio.run(
+        monitor_match(
+            SlowSource(), telegram, "A", "B",
+            sample_interval_seconds=1,
+            report_interval_seconds=300,
+            clock=clock,
+            sleep=clock.sleep,
+        )
+    )
+    assert starts == [0.0, 1.0, 2.0]
 
 
 def test_missing_runner_volume_never_sends_a_market_total_as_team_volume():
