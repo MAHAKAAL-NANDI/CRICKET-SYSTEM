@@ -16,7 +16,7 @@
   "alternate_full_market_page_pattern": "https://www.faire247.live/d/dash/fullmarket/4/{event_id}/{market_id}",
   "source_verification": {
     "public_market_page_displays_market_level_matched_value": true,
-    "api_endpoint_discovered": false,
+    "api_endpoint_discovered": true,
     "response_schema_verified": false,
     "live_polling_enabled": false
   },
@@ -32,8 +32,9 @@
   "telegram": {
     "initial_send_once": true,
     "subsequent_updates": "edit_same_message",
-    "chat_id_configured": false,
-    "selected_matches_only": true
+    "chat_id_configured": true,
+    "selected_matches_only": true,
+    "connection_test_passed": true
   },
   "status": "BLOCKED_SKYFAIR_API_404_AND_NO_SELECTED_MATCHES",
   "selected_matches_file": "config/selected_matches.json"
