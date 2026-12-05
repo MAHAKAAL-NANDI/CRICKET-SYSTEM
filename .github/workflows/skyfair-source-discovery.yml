@@ -60,7 +60,7 @@ jobs:
                   req = urllib.request.Request(url, headers=headers)
                   with urllib.request.urlopen(req, timeout=20) as response:
                       js = response.read(5_000_000).decode("utf-8", "replace")
-                  for needle in ("getEventData", "cricketData", "getskyfairallevents", "getdataendpoint", "market-details", "getprembook", "socketEndpoint", "socket.io", "marketBook", "marketData", "totalMatched", "runner1Back", "runner1Lay", "runner2Back", "runner2Lay", "runner1Matched", "runner2Matched", "guestEvent", "clientEvent", "messageType", "function hs"):
+                  for needle in ("getEventData", "cricketData", "getskyfairallevents", "getdataendpoint", "market-details", "getprembook", "socketEndpoint", "socket.io", "marketBook", "marketData", "totalMatched", "runner1Back", "runner1Lay", "runner2Back", "runner2Lay", "runner1Matched", "runner2Matched", "guestEvent", "clientEvent", "messageType", "function hs", "hs=function", "runner1Status", "runner2Status", "pubsub/socket.io", "runner1BackSize", "runner1LaySize", "runner2BackSize", "runner2LaySize", "runner1BackVolume", "runner1LayVolume", "runner2BackVolume", "runner2LayVolume", "matchedVolume", "matchedAmount"):
                       start = 0
                       count = 0
                       while count < 3:
