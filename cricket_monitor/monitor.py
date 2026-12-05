@@ -82,3 +82,71 @@ async def monitor_match(
         if next_sample_at <= now:
             next_sample_at = now + sample_interval_seconds
         await sleep(max(0.0, next_sample_at - now))
+
+
+async def monitor_liquidity_match(
+    source: MarketSource,
+    telegram,
+    team_a: str,
+    team_b: str,
+    sample_interval_seconds: int = 1,
+    report_interval_seconds: int = 300,
+    max_consecutive_errors: int = 5,
+    *,
+    clock=None,
+    sleep=None,
+):
+    """Sample Skyfair Back/Lay liquidity each second; edit Telegram every 5 minutes.
+
+    Team A indicator = Back A + Lay B.
+    Team B indicator = Back B + Lay A.
+    These are available-liquidity sums, never labelled as matched money.
+    """
+    from .report import format_liquidity_report
+
+    if sample_interval_seconds < 1 or report_interval_seconds < 1:
+        raise ValueError("Sampling and report intervals must be positive.")
+    if max_consecutive_errors < 1:
+        raise ValueError("max_consecutive_errors must be positive.")
+
+    clock = clock or time.monotonic
+    sleep = sleep or asyncio.sleep
+    message_id = None
+    report_baseline = None
+    last_report_at = None
+    failures = 0
+    next_sample_at = clock()
+
+    while True:
+        try:
+            current = await source.snapshot(team_a, team_b)
+            failures = 0
+            from .models import runner_liquidity
+            if runner_liquidity(current, team_a) is None or runner_liquidity(current, team_b) is None:
+                raise RuntimeError("Skyfair did not provide valid Back and Lay ladders for both teams.")
+
+            now = clock()
+            due = message_id is None or current.is_closed or (
+                last_report_at is not None and now - last_report_at >= report_interval_seconds
+            )
+            if due:
+                report = format_liquidity_report(current, team_a, team_b, report_baseline)
+                if message_id is None:
+                    message_id = await asyncio.to_thread(telegram.send, report)
+                else:
+                    await asyncio.to_thread(telegram.edit, message_id, report)
+                report_baseline = current
+                last_report_at = now
+
+            if current.is_closed:
+                return message_id
+        except Exception:
+            failures += 1
+            if failures >= max_consecutive_errors:
+                raise
+
+        next_sample_at += sample_interval_seconds
+        now = clock()
+        if next_sample_at <= now:
+            next_sample_at = now + sample_interval_seconds
+        await sleep(max(0.0, next_sample_at - now))
