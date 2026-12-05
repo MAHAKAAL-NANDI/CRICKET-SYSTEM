@@ -1,0 +1,76 @@
+name: Skyfair247 source discovery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-public-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Inspect public Skyfair247 event pages and script bundles
+        env:
+          EVENT_URL: https://skyfair247.live/event?type=4&id=36394714&market=1.266451025
+          FULL_MARKET_URL: https://www.faire247.live/d/dash/fullmarket/4/36394714/1.266451025
+        run: |
+          python - <<'PY'
+          import os, re, urllib.parse, urllib.request
+          from html.parser import HTMLParser
+
+          class ScriptFinder(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.sources = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      src = dict(attrs).get("src")
+                      if src:
+                          self.sources.append(src)
+
+          headers = {
+              "User-Agent": "Mozilla/5.0 (compatible; CricketMarketMonitor/1.0)",
+              "Accept": "text/html,application/javascript,*/*",
+          }
+          script_urls = []
+          for label, page in (("event", os.environ["EVENT_URL"]),
+                              ("full-market", os.environ["FULL_MARKET_URL"])):
+              try:
+                  req = urllib.request.Request(page, headers=headers)
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      body = response.read(2_000_000).decode("utf-8", "replace")
+                      print(f"{label}: HTTP {response.status}; type={response.headers.get('Content-Type')}; bytes={len(body)}")
+                  parser = ScriptFinder()
+                  parser.feed(body)
+                  script_urls.extend(urllib.parse.urljoin(page, src) for src in parser.sources)
+                  for match in re.findall(r"""(?:https?://[^\s"'<>]+)?/[^\s"'<>]{0,160}(?:api|event|market|odds|cricket)[^\s"'<>]{0,160}""", body, re.I):
+                      path = urllib.parse.urlsplit(match).path
+                      print("HTML route candidate:", path[:250])
+              except Exception as exc:
+                  print(f"{label}: fetch failed ({type(exc).__name__})")
+
+          print("Unique script bundles:", len(set(script_urls)))
+          for url in list(dict.fromkeys(script_urls))[:35]:
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      js = response.read(5_000_000).decode("utf-8", "replace")
+                  for needle in ("getEventData", "getMarketBook", "getMarketData", "marketDetails",
+                                 "totalMatched", "matched", "getprembook", "getskyfairallevents"):
+                      positions = [m.start() for m in re.finditer(re.escape(needle), js, re.I)][:3]
+                      for pos in positions:
+                          snippet = js[max(0,pos-240):min(len(js),pos+520)]
+                          snippet = re.sub(r'(?i)(authorization|cookie|token|api[_-]?key)(\s*[:=]\s*)["\x27][^"\x27]*["\x27]', r'\1\2"[REDACTED]"', snippet)
+                          snippet = re.sub(r'(?i)bearer\s+[a-z0-9._~+/-]+=*', 'Bearer [REDACTED]', snippet)
+                          print(f"BUNDLE CONTEXT [{needle}]:", snippet[:760])
+                  for match in re.findall(r"""(?:https?://[^\s"'<>]+)?/[^\s"'<>]{0,160}(?:api|event|market|odds|cricket)[^\s"'<>]{0,160}""", js, re.I):
+                      parsed = urllib.parse.urlsplit(match)
+                      if parsed.path:
+                          print("JS route candidate:", parsed.path[:250])
+              except Exception as exc:
+                  print("Bundle fetch failed:", type(exc).__name__)
+
+          print("Discovery complete. Route candidates are unverified until checked against a live response.")
+          PY
