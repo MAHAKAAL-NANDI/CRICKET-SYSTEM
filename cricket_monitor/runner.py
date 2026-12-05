@@ -101,7 +101,7 @@ def main() -> None:
     for item in matches:
         key = f"{item['event_id']}:{item['market_id']}"
         prior = state["matches"].get(key, {})
-        if prior.get("closed"):
+        if prior.get("disabled") or prior.get("closed"):
             continue
         snapshot = get_snapshot(str(item["event_id"]), str(item["market_id"]), str(item["team_a"]), str(item["team_b"]))
         if snapshot.market_status == "UNKNOWN":
