@@ -45,14 +45,12 @@ Until all three requirements are verified, this project must not be described as
 All code and configuration remain in this repository, separate from `tennis-live-alerts`. Keep `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets; never paste tokens or session credentials into chat or commit them.
 
 
-## Back/Lay liquidity monitor (requested alternative)
+## Deprecated: available-liquidity experiment (not the requested calculation)
 
-The separate liquidity calculation is implemented as:
+An earlier experiment summed currently available Back/Lay order-book sizes:
 - Team A indicator = Team A Back available size + Team B Lay available size.
 - Team B indicator = Team B Back available size + Team A Lay available size.
 
-Each ladder's available sizes are summed across its displayed price levels. The monitor samples these values every second and has a separate five-minute Telegram edit loop using one message per match. Each report shows the two components, combined indicator, change since the previous report, market-wide matched total separately, market status, and timestamp.
+**This is NOT traded/matched volume and does NOT satisfy the user's requirement. Do not activate it, report it as money traded, or use it as a proxy.** Available offers can be added, cancelled, repriced, or matched; they are not a record of completed trades. The related liquidity parser, formatter, and sampling function are retained only as deprecated diagnostic code and are not part of the production monitor.
 
-**Interpretation:** these combined figures represent available order-book liquidity, not bets already matched. They can rise or fall as orders are added, cancelled, matched, or repriced. They must never be described as actual team-specific traded volume. The adapter rejects unrecognised ladder shapes rather than guessing.
-
-The liquidity parser, report formatter, and continuous monitor loop are code additions only. The production runner/deployment has not yet been switched to this mode or live-tested against a current event. Active selections remain empty and no worker is running.
+The required source fields are the per-selection traded/matched ladder (a price-to-traded-size array) or a distinct per-runner cumulative matched total. Skyfair's currently verified anonymous public payload has not exposed either.
