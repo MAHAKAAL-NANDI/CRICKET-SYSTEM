@@ -134,3 +134,13 @@ The current guest-accessible Skyfair247 source does not provide a verified event
 - Therefore no honest code-only change can make the required exact team figures appear from the current guest source. The safe implementation remains fail-closed: no invented team split, no recurring poller, and no false Telegram market updates.
 - Reopen the source gate only when a Skyfair-approved public feed or provider payload is available that contains the actual traded ladder / matched-side data needed to calculate the operator's formulas. Validate a real cricket Match Odds payload before enabling anything.
 - Core tests verified successful in run `47515416398`. Telegram delivery was separately verified in run `47487612224`. These do not establish live market data.
+
+
+## Alternative reporting path and provider evaluation (2026-12-05)
+- Operator accepted a fallback report showing actual per-runner cumulative matched totals separately for each team, in addition to market total matched.
+- Updated cricket report output to label these values "RUNNER TOTAL MATCHED (not Back/Lay split)" and show movement since the previous poll.
+- The original Team A = A Back + B Lay and Team B = B Back + A Lay formulas remain explicitly unavailable unless the source supplies the four side-specific values.
+- Added tests for runner totals, movement arrows, missing values, and strict non-mislabeling.
+- Sportbex documentation confirms a cricket Match Odds endpoint with market totalMatched and runner totalMatched, plus a tradedVolume ladder. The documented values are examples, not a live response for the configured target event.
+- Sportbex access is described as server-IP-whitelisted; no account, subscription, payment, or IP allowlisting has been created. GitHub-hosted runner access and event coverage remain unverified.
+- No recurring polling or Telegram market updates have been enabled. Tennis repository remains untouched.
