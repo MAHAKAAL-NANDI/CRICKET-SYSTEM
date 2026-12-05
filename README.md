@@ -1,41 +1,33 @@
 # Cricket Market Monitor
 
-This repository is completely separate from the tennis alert system. Intended operation: up to two cricket matches per day, five-minute checks, and one Telegram message edited on subsequent updates. Reporting is one market-level total matched figure only. The project is **not live**.
+This is a standalone cricket-only repository. It does not call or modify the tennis alert repository.
 
-## Agreed reporting mode
+## Agreed monitor behaviour
 
-- Preferred source: Betfair Exchange.
-- Report only one Match Odds market-level total matched amount.
-- No separate Team A / Team B figures.
-- No Back/Lay matched-volume split.
-- Never substitute available liquidity or estimates for matched volume.
-
-## Betfair Exchange blockers
-
-Betfair's current developer documentation lists India among IP regions restricted from API access. Do not use a VPN to bypass regional restrictions.
-
-There is a documentation inconsistency that must be resolved with an actual permitted API response: one official application-key overview table says market-level total matched is available with a Delayed key, while the same page's detailed text says the Delayed key does not return traded-volume data through listMarketBook. Therefore this project does not assume the market total field is available until a real response verifies it.
-
-Betfair API use also requires an account, application key and session token. A Live key is not a general read-only workaround; personal betting activation has a £499 fee and read-only use is restricted.
-
-## Implementation status
-
-- Generic polling orchestration: present (300-second default; sends once and edits the same Telegram message).
-- Telegram client: present.
-- Betfair source adapter: **not implemented**.
-- Betfair credentials: not configured.
-- Actual Betfair market response: not validated.
-- End-to-end market-data-to-Telegram test: not run.
-- Core unit/compile test workflow: latest run succeeded.
-
-## Activation status
-
-Polling and recurring Telegram market updates remain disabled. Do not enable them until lawful Betfair API access is confirmed, a real cricket Match Odds response verifies the market-level total matched field, and the Betfair adapter passes tests.
-
-## Strict separation
-
-This cricket repository owns its own configuration, workflow, secrets and Telegram state. Do not modify or call the tennis repository or its workflows.
+- Source: Betfair Exchange API only.
+- One displayed number: Match Odds market-level **MarketBook.totalMatched**.
+- Maximum two operator-selected matches per day.
+- Poll interval: 300 seconds.
+- Telegram: send one initial message and edit that same message on later polls.
+- Stop when the market status is CLOSED or SETTLED.
+- Read-only: the adapter calls only `listMarketBook`; it places no bets.
 
 ## Data integrity
 
-Report only the single market-level total matched value when the source explicitly provides it. Never substitute available liquidity, estimates, runner allocations or inferred Back/Lay values.
+The adapter accepts only the explicit market-level `totalMatched` field. It ignores runner-level totals and all available Back/Lay prices. If the market-level field is absent or invalid, the report says N/A; it never estimates or reconstructs a value.
+
+## Current blocker
+
+The Betfair adapter and unit tests are implemented, but the service is **not live**. Betfair API access is restricted for IPs in India, and the project has no verified permitted API session or real market response. Do not use a VPN or a remote runner to evade regional restrictions. A delayed-key documentation inconsistency also means the market-level total field must be verified using a lawful, permitted response before activation.
+
+Required configuration names are `BETFAIR_APP_KEY`, `BETFAIR_SESSION_TOKEN`, `BETFAIR_MARKET_ID`, `BETFAIR_EVENT_NAME`, `CRICKET_TELEGRAM_BOT_TOKEN`, and `CRICKET_TELEGRAM_CHAT_ID`. Never paste secrets into chat or commit them to the repository.
+
+## Status
+
+- Betfair market-book adapter: implemented, not live-tested.
+- Market-level total parser: implemented and unit-tested.
+- Telegram send/edit client: implemented, not end-to-end tested with market data.
+- 5-minute polling orchestration: implemented, not activated.
+- Live polling and recurring Telegram market updates: disabled pending lawful API access and source-field validation.
+
+The old Skyfair discovery workflow and Skyfair adapter have been removed because Skyfair is not the selected source.
