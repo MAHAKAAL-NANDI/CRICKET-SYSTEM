@@ -1,8 +1,10 @@
 {
   "matches": {
     "36395133:1.266438012": {
+      "disabled": true,
+      "disabled_reason": "User confirmed that the match ended; removed from the active selection list.",
       "closed": false,
-      "last_report": "\ud83c\udfcf Abu Dhabi Knight Riders v Gulf Giants\n\nAbu Dhabi Knight Riders matched volume: NOT PROVIDED BY SKYFAIR\nGulf Giants matched volume: NOT PROVIDED BY SKYFAIR\n\nMARKET TOTAL MATCHED: \u20b918,221,727,087.90\nMarket status: IN-PLAY\nUpdated: 2026-12-05T18:32:15+00:00",
+      "last_report": "🏏 Abu Dhabi Knight Riders v Gulf Giants\n\nAbu Dhabi Knight Riders matched volume: NOT PROVIDED BY SKYFAIR\nGulf Giants matched volume: NOT PROVIDED BY SKYFAIR\n\nMARKET TOTAL MATCHED: ₹18,221,727,087.90\nMarket status: IN-PLAY\nUpdated: 2026-12-05T18:32:15+00:00",
       "last_total_matched": 18221727087.9,
       "market_status": "IN-PLAY",
       "message_id": 8
