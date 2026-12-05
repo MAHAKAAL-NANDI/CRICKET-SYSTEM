@@ -1,6 +1,6 @@
 # Cricket Market Monitor
 
-A read-only cricket Match Odds volume monitor. Skyfair247 remains the original target source; an independent exchange feed is being evaluated as an alternative.
+A read-only cricket Match Odds volume monitor. Skyfair247 remains the original target source; a second exchange feed is being evaluated only if it can be used without paid hosting or a paid data plan.
 
 ## Reporting modes
 
@@ -9,37 +9,46 @@ When a verified source supplies the required fields, the monitor can report:
 - Team A = Team A BACK matched + Team B LAY matched.
 - Team B = Team B BACK matched + Team A LAY matched.
 
-If only runner-level cumulative matched totals are supplied, the monitor can instead report:
-- Market total matched.
-- Team A runner total matched.
-- Team B runner total matched.
+If only runner-level cumulative matched totals are supplied, the monitor can instead report market total matched and each team's runner total matched.
 
-**Runner total matched is not the same as Back matched + opposing Lay matched.** The report labels it separately and never pretends it satisfies the original formula. Available Back/Lay ladder sizes are unmatched liquidity and are never reported as traded money.
+**Runner total matched is not the same as Back matched + opposing Lay matched.** The report labels it separately. Available Back/Lay ladder sizes are unmatched liquidity and are never reported as traded money.
 
 ## Refresh and Telegram behavior
 
-- Target refresh interval: 60 seconds.
-- Telegram sends one initial message and edits that same message on subsequent updates.
+- Desired refresh interval: 60 seconds.
+- Telegram should send one initial message and edit that same message on subsequent updates.
 - Stop when the market is confirmed closed.
+- These behaviors exist in the core monitor, but no live market source is currently connected.
 
-## Alternative source evaluation
+## Free-only deployment decision
 
-Sportbex publicly documents a cricket Match Odds endpoint returning market totalMatched, per-runner totalMatched, and a per-price tradedVolume ladder. Its documentation says access is controlled by server IP whitelisting. The documented response is a Betfair-shaped example, not proof that the target event is covered or that the service is already accessible to this repository.
+Oracle Cloud setup is not required and is no longer part of the deployment plan.
 
-Before enabling a provider:
-1. Confirm account/trial access and approved server IP allowlisting.
-2. Resolve the target fixture and Match Odds market from that provider's own event/market IDs; do not reuse Skyfair IDs blindly.
-3. Capture a real response for the target fixture and validate runner names, currency, market status, and volume fields.
-4. Verify that runner totalMatched is cumulative and report it only under that exact label.
-5. Keep 60-second polling and Telegram updates disabled until the live integration test passes.
+GitHub-hosted Actions is the only no-account/no-server execution path currently available in this repository, but it cannot satisfy the full requirement:
+- GitHub scheduled workflows have a minimum schedule interval of 5 minutes, not 60 seconds.
+- Standard hosted runners use changing/shared outbound IP addresses; they are unsuitable where a provider requires one fixed whitelisted server IP.
+- A long-running workflow is not a dependable substitute for a continuously supervised 60-second service.
 
-No provider account, payment, API credential, or IP allowlisting has been created by this repository change.
+Sportbex is **not an approved free solution**. Its documentation says production API access requires an active plan and explicit server-IP whitelisting. Its trial panel is a separate environment and does not establish that this repository can make unattended production API calls for free. We will not add a paid plan, invent credentials, or reuse Skyfair event IDs as Sportbex IDs.
+
+References:
+- https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule
+- https://docs.sportbex.com/getting-started/access
+
+## Provider acceptance gates
+
+A source can be enabled only after all of these are true:
+1. It offers a no-cost, unattended API path that does not require a fixed server IP or paid account.
+2. It demonstrably covers the target cricket fixture and Match Odds market.
+3. A real response validates runner names, currency, market status, and actual matched-volume fields.
+4. Output is labelled accurately. Runner total matched must never be described as a Back/Lay split.
+5. Polling and Telegram update behavior are tested end-to-end before activation.
+
+Until then, live polling and recurring Telegram market updates remain disabled. No dummy values, available liquidity, estimates, or fabricated side allocations are permitted.
 
 ## Current readiness
 
-**NOT LIVE / NOT DEPLOYED.**
-
-The guest-accessible Skyfair247 source has not provided a verified live market subscription. The alternative provider is documented but not yet connected or validated against the target event. No recurring market Telegram updates are enabled.
+**NOT LIVE / NOT DEPLOYED.** The guest-accessible Skyfair247 source has not provided a verified live market subscription. No alternative provider has passed the free-access and live-data gates. No recurring market Telegram updates are enabled.
 
 ## Telegram
 
@@ -55,6 +64,6 @@ Never commit secrets or paste tokens into chat.
 
 See CRICKET_MONITOR_STATUS.md for diagnostic findings and production gates.
 
-## Free server preparation
+## Archived Oracle preparation
 
-A cricket-only Oracle Cloud Always Free VM preparation guide and fail-closed preflight script are in [`deploy/oracle-free/`](deploy/oracle-free/README.md). These files do not start polling. Live deployment remains blocked until a real market-data provider response and adapter are verified.
+The old deploy/oracle-free/ files are retained only as inactive notes. Do not create an Oracle account or VM for this setup.
