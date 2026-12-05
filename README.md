@@ -1,69 +1,47 @@
 # Cricket Market Monitor
 
-A read-only cricket Match Odds volume monitor. Skyfair247 remains the original target source; a second exchange feed is being evaluated only if it can be used without paid hosting or a paid data plan.
+A read-only cricket market-volume monitor. **Betwatch is the selected and only intended data source.** This project is separate from the tennis alert repository and uses its own Telegram integration.
 
-## Reporting modes
+## Intended operation
 
-When a verified source supplies the required fields, the monitor can report:
-- Total market matched volume.
-- Team A = Team A BACK matched + Team B LAY matched.
-- Team B = Team B BACK matched + Team A LAY matched.
+- Monitor up to 2 operator-selected cricket matches per day.
+- Poll every 5 minutes (300 seconds).
+- Send one initial Telegram message and edit that same message on later polls.
+- Stop updates when the market is confirmed closed or settled.
+- Report market-level and runner-level matched volume only when those exact values are present in a verified Betwatch response.
+- Never label runner total matched as a Back/Lay split. The original cross-side formulas require explicit matched Back and matched Lay values from the provider.
 
-If only runner-level cumulative matched totals are supplied, the monitor can instead report market total matched and each team's runner total matched.
+## Betwatch integration status
 
-**Runner total matched is not the same as Back matched + opposing Lay matched.** The report labels it separately. Available Back/Lay ladder sizes are unmatched liquidity and are never reported as traded money.
+Betwatch is selected in `config/target_event.json`, but the live adapter is **not yet implemented or enabled**.
 
-## Refresh and Telegram behavior
+The official API page documents REST access, a 14-day trial with 1,000 requests, and an example football live endpoint. It also describes refresh rates and per-endpoint limits. The public documentation available to this project does not yet establish the exact cricket endpoint, authentication header, cricket response schema, or whether the trial exposes the target cricket fixtures with the required matched-volume fields. We will not guess these details or reuse Skyfair event/market IDs.
 
-- Desired refresh interval: 60 seconds.
-- Telegram should send one initial message and edit that same message on subsequent updates.
-- Stop when the market is confirmed closed.
-- These behaviors exist in the core monitor, but no live market source is currently connected.
+The API is a separate product from Betwatch's website plans. The published pricing page lists API access from €100/month; the free API trial is temporary, not a permanent free live-data service. The website's free tier is delayed and football-only, so it is not a substitute for a live cricket API.
 
-## Free-only deployment decision
+## Activation gates
 
-Oracle Cloud setup is not required and is no longer part of the deployment plan.
+Polling and recurring Telegram market updates remain disabled until all of the following are verified:
 
-GitHub-hosted Actions is the only no-account/no-server execution path currently available in this repository, but it cannot satisfy the full requirement:
-- GitHub scheduled workflows have a minimum schedule interval of 5 minutes, not 60 seconds.
-- Standard hosted runners use changing/shared outbound IP addresses; they are unsuitable where a provider requires one fixed whitelisted server IP.
-- A long-running workflow is not a dependable substitute for a continuously supervised 60-second service.
+1. A valid Betwatch API access method is available.
+2. The actual documented cricket live/event endpoint is confirmed.
+3. A real cricket Match Odds response is captured and parsed, including event identity, runner names, market status, currency, and matched-volume fields.
+4. The two intended matches can be resolved without reusing Skyfair identifiers.
+5. Tests and a Telegram end-to-end update pass.
 
-Sportbex is **not an approved free solution**. Its documentation says production API access requires an active plan and explicit server-IP whitelisting. Its trial panel is a separate environment and does not establish that this repository can make unattended production API calls for free. We will not add a paid plan, invent credentials, or reuse Skyfair event IDs as Sportbex IDs.
+## Current configuration
 
-References:
-- https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule
-- https://docs.sportbex.com/getting-started/access
+- Source: Betwatch only
+- Sport: Cricket
+- Daily match limit: 2
+- Poll interval: 5 minutes
+- Polling: disabled pending verified API access and schema
+- Telegram market updates: disabled pending successful live-source test
 
-## Provider acceptance gates
+Telegram delivery was independently verified earlier for the cricket-only bot. That does not prove Betwatch market polling is active.
 
-A source can be enabled only after all of these are true:
-1. It offers a no-cost, unattended API path that does not require a fixed server IP or paid account.
-2. It demonstrably covers the target cricket fixture and Match Odds market.
-3. A real response validates runner names, currency, market status, and actual matched-volume fields.
-4. Output is labelled accurately. Runner total matched must never be described as a Back/Lay split.
-5. Polling and Telegram update behavior are tested end-to-end before activation.
+## Isolation and secrets
 
-Until then, live polling and recurring Telegram market updates remain disabled. No dummy values, available liquidity, estimates, or fabricated side allocations are permitted.
+No tennis repository, tennis workflow, tennis bot, or tennis configuration is used. Never commit or paste API keys or Telegram tokens. The cricket Telegram bot remains separate.
 
-## Current readiness
-
-**NOT LIVE / NOT DEPLOYED.** The guest-accessible Skyfair247 source has not provided a verified live market subscription. No alternative provider has passed the free-access and live-data gates. No recurring market Telegram updates are enabled.
-
-## Telegram
-
-The cricket-only Telegram connection test previously succeeded for chat ID 1834313082. That verifies message delivery only, not live market data.
-
-## Isolation
-
-This repository is cricket-only. It does not share code, workflows, secrets, match lists, logs, or runtime state with the tennis alert repository. It uses only cricket-specific configuration and secrets:
-- CRICKET_TELEGRAM_BOT_TOKEN
-- CRICKET_TELEGRAM_CHAT_ID
-
-Never commit secrets or paste tokens into chat.
-
-See CRICKET_MONITOR_STATUS.md for diagnostic findings and production gates.
-
-## Archived Oracle preparation
-
-The old deploy/oracle-free/ files are retained only as inactive notes. Do not create an Oracle account or VM for this setup.
+No paid server or Oracle account is required or being requested.
