@@ -37,8 +37,8 @@ jobs:
               )
 
           message = (
-              "🏏 Cricket Market Monitor\\n"
-              "Telegram connection test successful.\\n"
+              "🏏 Cricket Market Monitor\n"
+              "Telegram connection test successful.\n"
               "This is the separate cricket bot; live market monitoring is not enabled yet."
           )
           data = urllib.parse.urlencode({
