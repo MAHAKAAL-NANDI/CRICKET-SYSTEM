@@ -1,3 +1,11 @@
 {
-  "matches": {}
+  "matches": {
+    "36395133:1.266438012": {
+      "closed": false,
+      "last_report": "\ud83c\udfcf Abu Dhabi Knight Riders v Gulf Giants\n\nMARKET TOTAL MATCHED: \u20b99,421,886,399.10\nMarket status: IN-PLAY\nUpdated: 2026-12-05T17:00:34+00:00",
+      "last_total_matched": 9421886399.1,
+      "market_status": "IN-PLAY",
+      "message_id": 8
+    }
+  }
 }
