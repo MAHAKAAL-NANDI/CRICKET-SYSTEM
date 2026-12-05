@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -80,7 +81,7 @@ def test_request_is_read_only_and_uses_market_id_only():
         return Response()
 
     source = BetfairMarketSource("app", "session", "1.234", "A v B", opener=opener)
-    snap = source.snapshot()
+    snap = asyncio.run(source.snapshot())
     body = json.loads(captured["request"].data)
     assert body[0]["method"] == "SportsAPING/v1.0/listMarketBook"
     assert body[0]["params"] == {"marketIds": ["1.234"]}
