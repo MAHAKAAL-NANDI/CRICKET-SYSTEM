@@ -1,47 +1,22 @@
-# Free Oracle VM deployment preparation
+# Archived: Oracle deployment preparation
 
-This directory prepares the cricket-only repository for a future Ubuntu VM. It does **not** activate a market poller.
+**This is not the active deployment plan. Do not create an Oracle account or VM.** The user requires a no-cost setup and cannot complete Oracle signup.
 
-## Important production gate
+The scripts and notes in this directory are retained for historical reference only. They do not deploy or start the monitor.
 
-The current repository still has no verified live cricket market adapter. `config/target_event.json` deliberately sets:
+## Why the no-server route is not ready
 
-- `polling_enabled: false`
-- `telegram_market_updates_enabled: false`
-- `status: BLOCKED_NO_VERIFIED_GUEST_MATCHED_SIDE_FEED`
+- GitHub-hosted scheduled workflows have a minimum 5-minute interval, so they cannot provide the required 60-second refresh.
+- Standard hosted runners do not provide a dependable fixed outbound IP for provider IP allowlisting.
+- Sportbex documents production access as requiring an active plan and whitelisted server IP. Its separate trial panel is not proof of unattended free API access from GitHub Actions.
 
-Do not install a recurring systemd service or enable Telegram market updates until a real provider response for the target fixture has been captured, parsed, and tested. A server cannot solve a missing data-source contract.
+## Safety gate
 
-## Oracle Cloud setup (free tier only)
+The monitor remains intentionally blocked until a no-cost provider offers unattended access without a fixed-IP requirement and a real target-market response is validated. Do not enable polling or recurring Telegram updates based on sample documentation payloads.
 
-1. Create an Oracle Cloud Free Tier account at https://www.oracle.com/cloud/free/.
-2. Select an Always Free eligible compute shape only. Do not upgrade to Pay As You Go and do not create paid resources.
-3. Create an Ubuntu 22.04 or 24.04 VM in an available Always Free shape.
-4. Assign a reserved/static public IPv4 address to the VM (or reserve and attach one using the OCI networking console). Confirm the address remains attached after a reboot.
-5. Restrict ingress to SSH from your own trusted IP. No inbound application port is needed; the monitor should make outbound HTTPS requests only.
-6. Record the VM's public IPv4 address. Give that address to the market-data provider for allowlisting only after provider access is approved.
+Current configuration must remain:
+- polling_enabled: false
+- telegram_market_updates_enabled: false
+- status: BLOCKED_...
 
-Free capacity, regional availability, identity checks, and card verification are controlled by Oracle. Always Free eligibility does not guarantee capacity or eliminate all possible charges if paid resources are selected.
-
-## Prepare the VM
-
-Copy/clone this repository onto the VM using your normal private-repository access method. Do not put a GitHub token in a shell command, file, or chat.
-
-On Ubuntu, run:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y python3 python3-venv python3-pip git curl
-cd cricket-market-monitor
-bash deploy/oracle-free/preflight.sh
-```
-
-The preflight creates an isolated Python virtual environment, installs pytest, compiles the package, runs the repository tests, and verifies that live polling remains disabled.
-
-## Secrets
-
-Do not commit credentials. When the live source and Telegram runtime are implemented, provide secrets through a root-readable environment file or a dedicated secret manager. Never expose bot tokens in process arguments, logs, Git, or chat.
-
-## Current status
-
-**Prepared only — not deployed.** No VM has been created, no static IP has been assigned, no provider allowlist has been approved, and no recurring monitor service is installed or running.
+No Oracle VM, static IP, paid provider plan, or production service has been created.
