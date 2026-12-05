@@ -31,6 +31,55 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Diagnose Skyfair public runner matched-volume fields
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          event_id = "36395133"
+          market_id = "1.266438012"
+          url = "https://sky.api247.live/api8/getEventData"
+          payload = json.dumps({"eventId": event_id}).encode()
+          headers = {
+              "User-Agent": "Mozilla/5.0 (compatible; CricketMarketMonitor/1.0)",
+              "Accept": "application/json,*/*",
+              "Content-Type": "application/json",
+              "Origin": "https://skyfair247.live",
+              "Referer": f"https://skyfair247.live/event?type=4&id={event_id}&market={market_id}",
+          }
+          try:
+              req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  raw = response.read(3_000_000).decode("utf-8", "replace")
+                  print(f"EVENT_DATA_HTTP={response.status}; bytes={len(raw)}")
+              data = json.loads(raw)
+              print("EVENT_DATA_TOP_LEVEL_KEYS=" + ",".join(sorted(data.keys())) if isinstance(data, dict) else "EVENT_DATA_TYPE=" + type(data).__name__)
+              records = data.get("data", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+              if isinstance(records, dict):
+                  records = [records]
+              matched_market = [m for m in records if isinstance(m, dict) and str(m.get("marketId")) == market_id]
+              print(f"MARKET_RECORDS={len(records)}; SELECTED_MARKET_MATCHES={len(matched_market)}")
+              for market in matched_market:
+                  print("MARKET_SCHEMA=" + ",".join(sorted(market.keys())))
+                  print("MARKET_TOTAL_MATCHED=" + str(market.get("totalMatched")))
+                  runners = market.get("runners", [])
+                  print(f"RUNNER_COUNT={len(runners) if isinstance(runners, list) else 'not-list'}")
+                  if isinstance(runners, list):
+                      for runner in runners:
+                          if isinstance(runner, dict):
+                              print("RUNNER_DATA=" + json.dumps({
+                                  "name": runner.get("runnerName") or runner.get("name"),
+                                  "selectionId": runner.get("selectionId"),
+                                  "totalMatched": runner.get("totalMatched"),
+                                  "fields": sorted(runner.keys()),
+                                  "tradedVolumeCount": len(runner.get("ex", {}).get("tradedVolume", []))
+                                      if isinstance(runner.get("ex"), dict) and isinstance(runner.get("ex", {}).get("tradedVolume"), list)
+                                      else None
+                              }, ensure_ascii=True))
+              if not matched_market:
+                  print("SELECTED_MARKET_NOT_RETURNED; available_market_ids=" + ",".join(str(m.get("marketId")) for m in records if isinstance(m, dict)))
+          except Exception as exc:
+              print(f"EVENT_DATA_DIAGNOSTIC_FAILED={type(exc).__name__}: {exc}")
+          PY
       - name: Install browser runtime
         run: |
           python -m pip install --disable-pip-version-check playwright
