@@ -5,6 +5,7 @@ and available prices are deliberately ignored.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
@@ -84,7 +85,11 @@ class BetfairMarketSource:
             event_name=os.environ.get("BETFAIR_EVENT_NAME", ""),
         )
 
-    def snapshot(self, team_a: str = "", team_b: str = "") -> MarketSnapshot:
+    async def snapshot(self, team_a: str = "", team_b: str = "") -> MarketSnapshot:
+        """Fetch one snapshot without blocking the event loop."""
+        return await asyncio.to_thread(self._snapshot_sync)
+
+    def _snapshot_sync(self) -> MarketSnapshot:
         request_body = [{
             "jsonrpc": "2.0",
             "method": "SportsAPING/v1.0/listMarketBook",
