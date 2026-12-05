@@ -76,5 +76,45 @@ jobs:
               except Exception as exc:
                   print("Bundle fetch failed:", type(exc).__name__)
 
-          print("Discovery complete. Route candidates are unverified until checked against a live response.")
+          # Probe the public event-data endpoint found in the site's own JavaScript.
+          import json
+          api_url = "https://sky.api247.live/api8/getEventData"
+          payload = json.dumps({"eventId": "36394714"}).encode()
+          api_headers = dict(headers)
+          api_headers["Content-Type"] = "application/json"
+          api_headers["Origin"] = "https://skyfair247.live"
+          api_headers["Referer"] = os.environ["EVENT_URL"]
+          try:
+              req = urllib.request.Request(api_url, data=payload, headers=api_headers, method="POST")
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  raw = response.read(3_000_000).decode("utf-8", "replace")
+                  print(f"event-data API: HTTP {response.status}; bytes={len(raw)}")
+              data = json.loads(raw)
+              print("API top-level type:", type(data).__name__)
+              if isinstance(data, dict):
+                  print("API top-level keys:", sorted(data.keys()))
+                  records = data.get("data", [])
+              elif isinstance(data, list):
+                  records = data
+              else:
+                  records = []
+              if isinstance(records, dict):
+                  records = [records]
+              print("Market records:", len(records) if isinstance(records, list) else "not-an-array")
+              if isinstance(records, list):
+                  for item in records:
+                      if not isinstance(item, dict):
+                          continue
+                      print("MARKET:", json.dumps({
+                          "marketName": item.get("marketName"),
+                          "status": item.get("status"),
+                          "totalMatched": item.get("totalMatched"),
+                          "field_names": sorted(item.keys()),
+                          "runner_count": len(item.get("runners", [])) if isinstance(item.get("runners"), list) else None
+                      }, ensure_ascii=True))
+          except Exception as exc:
+              print(f"event-data API probe failed ({type(exc).__name__}: {exc})")
+
+          print("Discovery complete. API contract remains unverified unless a Match Odds market-level totalMatched is present.")
+
           PY
