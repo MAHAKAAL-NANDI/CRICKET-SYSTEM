@@ -6,36 +6,34 @@
   "poll_interval_seconds": 300,
   "read_only": true,
   "authentication": {
-    "required": [
-      "BETFAIR_APP_KEY",
-      "BETFAIR_SESSION_TOKEN"
-    ],
-    "live_key_required_for_real_time": true,
+    "required": ["BETFAIR_APP_KEY", "BETFAIR_SESSION_TOKEN"],
     "credentials_configured": false
   },
   "data_access": {
-    "delayed_key": "development_only_variable_delay_1_to_180_seconds",
-    "delayed_stream_conflation_seconds": 180,
+    "india_api_ip_access": "RESTRICTED_BY_BETFAIR",
+    "delayed_key_runner_total_matched": false,
+    "delayed_key_market_total_matched": true,
+    "live_key_read_only_access": "RESTRICTED_NOT_APPROVED_FOR_GENERAL_READ_ONLY_USE",
     "live_key_activation_fee_gbp": 499,
     "live_access_verified": false
   },
   "required_reporting": {
-    "market_total": "Betfair market traded volume (tv), if supplied",
-    "team_a": "Betfair runner traded volume (EX_TRADED_VOL/tv), labelled runner total",
-    "team_b": "Betfair runner traded volume (EX_TRADED_VOL/tv), labelled runner total",
-    "back_lay_split": "Unavailable for aggregate market flow; only report separately when explicitly available for the user's own matched orders"
+    "market_total": "Delayed key may provide market-level total matched",
+    "team_a": "Runner total matched unavailable through delayed key",
+    "team_b": "Runner total matched unavailable through delayed key",
+    "back_lay_split": "Do not infer or fabricate"
   },
   "volume_policy": {
     "never_use": [
       "available_back_sizes",
       "available_lay_sizes",
-      "runner_total_matched_as_back_or_lay_split",
+      "runner_total_as_back_or_lay_split",
       "equal_split_of_market_total",
       "estimated_team_allocation"
     ]
   },
-  "api_contract_status": "OFFICIAL_BETFAIR_API_DOCUMENTED_AWAITING_ACCOUNT_ACCESS_AND_CRICKET_MARKET_TEST",
+  "api_contract_status": "BLOCKED_INDIA_API_IP_RESTRICTION_AND_RUNNER_VOLUME_ACCESS",
   "polling_enabled": false,
   "telegram_market_updates_enabled": false,
-  "status": "BETFAIR_SELECTED_AWAITING_APP_KEY_SESSION_AND_VERIFIED_CRICKET_MARKET"
+  "status": "BETFAIR_NOT_VIABLE_FOR_THIS_READ_ONLY_MONITOR_FROM_INDIA"
 }
