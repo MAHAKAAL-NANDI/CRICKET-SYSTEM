@@ -1,0 +1,32 @@
+name: Skyfair anonymous public browser feasibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/skyfair_public_browser_probe.py"
+      - ".github/workflows/skyfair-public-browser-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  anonymous-public-browser-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install --disable-pip-version-check playwright
+          python -m playwright install --with-deps chromium
+      - name: Inspect the public Skyfair market without credentials
+        env:
+          SKYFAIR_EVENT_URL: https://skyfair247.live/event?type=4&id=36395133&market=1.266438012
+          TEAM_A: Abu Dhabi Knight Riders
+          TEAM_B: Gulf Giants
+        run: python scripts/skyfair_public_browser_probe.py
