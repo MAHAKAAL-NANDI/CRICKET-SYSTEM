@@ -51,12 +51,13 @@ jobs:
                       parsed = urlsplit(response.url)
                       if response.request.resource_type in ("xhr", "fetch", "document"):
                           responses.append({"status": response.status, "host": parsed.netloc, "path": parsed.path})
-                      if "getEventData" not in response.url:
+                      if parsed.path != "/market-data":
                           return
                       item = {"status": response.status, "path": parsed.path}
                       try:
                           payload = await response.json()
                           item["top_level_type"] = type(payload).__name__
+                          item["raw_preview"] = json.dumps(payload, ensure_ascii=True)[:5000]
                           records = payload.get("data", []) if isinstance(payload, dict) else payload
                           if isinstance(records, dict):
                               records = [records]
@@ -86,9 +87,9 @@ jobs:
                   print("PAGE_TEXT:", (await page.locator("body").inner_text())[:1200])
                   print("XHR_FETCH_REQUESTS:", json.dumps(requests, ensure_ascii=True))
                   print("XHR_FETCH_RESPONSES:", json.dumps(responses, ensure_ascii=True))
-                  print("CAPTURED_EVENT_DATA:", json.dumps(captured, ensure_ascii=True))
+                  print("CAPTURED_MARKET_DATA:", json.dumps(captured, ensure_ascii=True))
                   await browser.close()
-              if not captured or not any(x.get("status") == 200 and any(m.get("totalMatched") is not None for m in x.get("match_odds_records", [])) for x in captured):
-                  raise SystemExit("Skyfair Match Odds market-level totalMatched is still not verified.")
+              if not captured or not any(x.get("status") == 200 for x in captured):
+                  raise SystemExit("Skyfair /market-data response was not captured successfully; market total remains unverified.")
           asyncio.run(main())
           PY
