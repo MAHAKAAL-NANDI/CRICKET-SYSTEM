@@ -60,3 +60,10 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - Cleared the previous event's team names rather than carrying them over to a different event without verification.
 - The target is configured, but the live source adapter remains unimplemented. The event page could not be inspected through the available browser access, so no team names, live status, matched-volume fields, or feed endpoint are claimed as verified.
 - No scheduled polling or automated Telegram market updates are enabled. The manual Telegram test workflow remains separate.
+
+
+## Operator confirmation (2026-12-05)
+- Operator states the separate Cricket Telegram setup is ready. Treat Telegram configuration as operator-provided and do not ask for bot token or chat ID again.
+- The repository's Telegram client and manual test workflow are present. This chat's GitHub connection is read-only for Actions execution and cannot inspect secret values or dispatch the manual Telegram test, so successful delivery is not independently confirmed here.
+- The remaining production blocker is the Skyfair247 cricket source contract: actual event/market HTTP endpoints, authentication (if any), response schema, and explicit matched-volume fields are not verified.
+- Do not substitute an unrelated third-party Betfair-shaped API. Do not enable recurring polling until the Skyfair247 endpoint and payload are captured and parsed successfully.
