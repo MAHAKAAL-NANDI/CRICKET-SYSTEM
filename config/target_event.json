@@ -19,7 +19,11 @@
     "api_endpoint_discovered": true,
     "response_schema_verified": true,
     "live_polling_enabled": true,
-    "verification_method": "GET /market-data match[].matched repeated identically across the two selected outcomes and cross-checked to the public page's Matched INR label"
+    "verification_method": "GET /market-data match[].matched repeated identically across the two selected outcomes and cross-checked to the public page's Matched INR label",
+    "team_level_traded_volume_verified": false,
+    "continuous_one_second_sampling_verified": false,
+    "telegram_five_minute_edit_loop_verified": false,
+    "last_verified_finding": "Public Skyfair event data exposes market odds but no per-runner traded volume; public market-data matched value repeats the same market total for both selections; socket configuration requires account id/token and is empty without them."
   },
   "volume_policy": {
     "accepted_field": "Skyfair247 /market-data match[].matched, accepted once only after both configured selections match and values are identical and match the public market-level Matched INR label",
@@ -37,6 +41,12 @@
     "chat_id_configured": true,
     "connection_test_passed": true
   },
-  "status": "READY_FOR_LIVE_ACTIONS_CYCLE",
-  "selected_matches_file": "config/selected_matches.json"
+  "status": "BLOCKED_TEAM_LEVEL_TRADED_VOLUME_AND_CONTINUOUS_WORKER",
+  "selected_matches_file": "config/selected_matches.json",
+  "operational_limits": {
+    "current_polling": "one GitHub Actions cycle on a five-minute schedule; scheduled start time is not guaranteed",
+    "requested_sampling": "one-second continuous sampling is not implemented or verified",
+    "requested_reporting": "five-minute Telegram edit loop is not implemented or verified",
+    "team_volume": "unavailable until Skyfair exposes selection-level traded volume through an authorized Skyfair endpoint"
+  }
 }
