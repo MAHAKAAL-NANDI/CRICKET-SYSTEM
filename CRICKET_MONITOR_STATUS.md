@@ -9,7 +9,7 @@
 - 60-second polling orchestration with bounded consecutive-error handling.
 - Strict Match Odds parser for a captured Betfair-shaped market-book response.
 - Tests reject non-Match-Odds markets, ambiguous runners, invalid volumes, and attempts to treat Back/Lay ladder sizes as matched money.
-- Manual cricket-only Telegram connection-test workflow at `.github/workflows/cricket-telegram-test.yml`; it reads `CRICKET_TELEGRAM_BOT_TOKEN` and `CRICKET_TELEGRAM_CHAT_ID` from Actions secrets, validates both are present, and never prints the token.
+- Manual cricket-only Telegram connection-test workflow at `.github/workflows/cricket-telegram-test.yml`; it reads `CRICKET_TELEGRAM_BOT_TOKEN` from Actions secrets and uses the operator-confirmed chat ID, without printing the token.
 
 ## Not yet implemented or verified
 - Actual Skyfair247 cricket event-list URL and response schema.
@@ -77,5 +77,11 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 
 ## Telegram connection-test secret fix (2026-12-05)
 - Fixed a configuration mismatch: the manual Telegram test previously hardcoded the chat ID despite the project specifying a separate cricket chat-ID secret.
-- The workflow now reads both `CRICKET_TELEGRAM_BOT_TOKEN` and `CRICKET_TELEGRAM_CHAT_ID` from repository Actions secrets and reports which secret is missing without exposing the token.
-- This fixes the test workflow's credential wiring; it does not establish successful Telegram delivery or provide the missing Skyfair247 market feed.
+- The previous run `47487612224` completed successfully and its job log confirms Telegram accepted chat ID `1834313082` and returned message ID `6`.
+- Kept that verified chat ID in the workflow rather than introducing a second secret that had not been verified. The bot token remains a repository Actions secret.
+- This confirms the Telegram bot can deliver to the configured chat. It does not provide the missing Skyfair247 market feed.
+
+
+## Telegram delivery verification (2026-12-05)
+- Verified the manual Telegram connection-test run `47487612224`: conclusion `success`; Telegram API returned `ok`, accepted the configured chat ID, and returned message ID `6`.
+- The connection test proves bot-to-chat delivery for the cricket bot. It is not evidence that live market updates are running.
