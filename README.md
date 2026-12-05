@@ -1,40 +1,37 @@
 # Cricket Market Monitor
 
-A read-only live cricket Match Odds volume monitor using Skyfair247 as the intended source.
+A read-only cricket Match Odds volume monitor. Skyfair247 is the intended source.
 
-## Intended operation
-1. The operator supplies the two team names at the start of a live match.
-2. The monitor resolves one exact Skyfair247 event and its Match Odds market.
-3. It polls once every 60 seconds.
-4. Telegram receives one initial message; later updates edit the same message.
-5. A final update is sent and monitoring stops only after the market is confirmed closed.
+## Required output
+- Total market matched volume.
+- Team A = Team A BACK matched + Team B LAY matched.
+- Team B = Team B BACK matched + Team A LAY matched.
+- Refresh target: every 60 seconds.
+- Telegram should send one initial message and edit that same message on subsequent updates.
+- Stop when the market is confirmed closed.
 
 ## Volume integrity
-- TOTAL VOLUME is the market-level cumulative matched amount.
-- Team amounts appear only when Skyfair247 explicitly supplies cumulative matched/traded volume for each runner.
-- Back/lay ladder sizes are available liquidity, not matched volume.
-- Never divide market total between teams or infer allocations.
+- Available Back/Lay ladder sizes are liquidity, not matched volume.
+- A runner's aggregate totalMatched does not reveal the separate Back and Lay matched amounts.
+- Market totalMatched cannot be split into the requested four side-specific components.
+- Never divide the market total, estimate side allocations, or label runner totals as the requested team totals.
+- If the source does not expose the four required matched-side values, show them as unavailable.
 
 ## Current readiness
-NOT LIVE / NOT DEPLOYED. The Skyfair247 cricket event-list and market-book endpoints and their response schemas have not been verified. The tennis feed endpoint is not a cricket endpoint; changing its sport ID is not an acceptable substitute.
+**BLOCKED — NOT LIVE / NOT DEPLOYED.**
 
-This repository contains the tested source-independent monitor core, a strict parser for a captured Betfair-shaped market-book object, and a manual cricket-only Telegram connection-test workflow. It does not yet contain a verified Skyfair247 HTTP adapter, live event resolver, scheduled runtime, or verified Telegram delivery.
+The public Skyfair247 page identifies the configured event and Match Odds market, but the guest-accessible source has not provided live market socket events or a verified response containing the required four side-specific matched amounts. The public socket connection test connected successfully but received zero market events without an account session. The inspected page JavaScript indicates that the market socket obtains a session endpoint/token and joins an event room.
 
-No scheduled monitoring workflow is enabled. This prevents an unverified monitor from appearing operational.
+No source adapter, scheduled polling, or recurring market Telegram updates are enabled. This is intentional: enabling the monitor without the required source fields would produce misleading output.
 
-## Test the cricket Telegram connection
-1. Open [Cricket Telegram connection test](https://github.com/mantydas6-8016773981/cricket-market-monitor/actions/workflows/cricket-telegram-test.yml).
-2. Tap **Run workflow**, then tap the green **Run workflow** button.
-3. Wait for the run to finish. A successful run sends one message labelled "Cricket Market Monitor" to the configured chat.
-4. If it fails because a secret is missing, check the repository's Actions secrets. The required names are listed below.
-
-This test sends only one message. It does not start the market monitor.
+## Telegram
+The cricket-only Telegram connection test succeeded previously for chat ID 1834313082. That verifies message delivery only, not live market data.
 
 ## Isolation
-This repository is cricket-only. It uses no tennis code, tennis Telegram bot, tennis secrets, or tennis workflow. Runtime configuration uses separate secrets:
+This repository is cricket-only. It does not share code, workflows, secrets, match lists, logs, or runtime state with the tennis alert repository. It uses only cricket-specific configuration and secrets:
 - `CRICKET_TELEGRAM_BOT_TOKEN`
 - `CRICKET_TELEGRAM_CHAT_ID`
 
 Never commit secrets or paste tokens into chat.
 
-See CRICKET_MONITOR_STATUS.md for exact implementation and deployment gates.
+See `CRICKET_MONITOR_STATUS.md` for diagnostic findings and production gates.
