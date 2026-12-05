@@ -25,7 +25,7 @@ jobs:
           playwright install --with-deps chromium
       - name: Capture only the public Match Odds response fields
         env:
-          EVENT_URL: https://skyfair247.live/event?type=4&id=36394714&market=1.266451025
+          EVENT_URL: https://skyfair247.live/event?type=4&id=36395133&market=1.266438012
         run: |
           python - <<'PY'
           import asyncio, json, os
