@@ -52,3 +52,11 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - The workflow must be manually run from GitHub Actions. This connector can inspect repository files and workflow runs but cannot dispatch a new workflow run, so no test message has been sent or confirmed from this chat.
 - Do not paste bot tokens into chat. If the workflow succeeds, Telegram delivery is verified; if it reports missing secrets, add the two cricket-specific secrets in repository Settings → Secrets and variables → Actions.
 - No recurring Telegram messages or live monitoring are enabled until the Skyfair247 source gate is passed.
+
+
+## Latest operator target update (2026-12-05)
+- Updated `config/target_event.json` to the latest supplied Skyfair247 URL: https://skyfair247.live/event?type=4&id=36382960&market=1.266484568
+- Configured sport type `4`, event ID `36382960`, market ID `1.266484568`, and the 60-second polling target.
+- Cleared the previous event's team names rather than carrying them over to a different event without verification.
+- The target is configured, but the live source adapter remains unimplemented. The event page could not be inspected through the available browser access, so no team names, live status, matched-volume fields, or feed endpoint are claimed as verified.
+- No scheduled polling or automated Telegram market updates are enabled. The manual Telegram test workflow remains separate.
