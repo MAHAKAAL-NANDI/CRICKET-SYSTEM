@@ -23,7 +23,7 @@ async def monitor_match(
     clock=None,
     sleep=None,
 ):
-    """Sample every second; send once, edit every report interval, stop when closed.
+    """Sample on a one-second cadence; edit Telegram on a separate five-minute cadence.
 
     A report is never sent unless both configured runners have their own actual
     cumulative matched-volume field. Market-level totals are not used as a proxy.
@@ -41,6 +41,7 @@ async def monitor_match(
     report_baseline = None
     last_report_at = None
     failures = 0
+    next_sample_at = clock()
 
     while True:
         try:
@@ -76,4 +77,8 @@ async def monitor_match(
             if failures >= max_consecutive_errors:
                 raise
 
-        await sleep(sample_interval_seconds)
+        next_sample_at += sample_interval_seconds
+        now = clock()
+        if next_sample_at <= now:
+            next_sample_at = now + sample_interval_seconds
+        await sleep(max(0.0, next_sample_at - now))
