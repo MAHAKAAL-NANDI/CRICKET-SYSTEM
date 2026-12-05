@@ -90,7 +90,16 @@ async def fetch_snapshot(event_id: str, market_id: str, team_a: str, team_b: str
             page_text = await page.locator("body").inner_text()
             if not captured:
                 raise SkyfairDataError("No successful Skyfair /market-data response was observed.")
-            return parse_market_snapshot(captured[-1], page_text, team_a, team_b)
+            payload = captured[-1]
+            # Schema-only diagnostics: never print raw values or request credentials.
+            print("SKYFAIR_SCHEMA top_level_keys=" + ",".join(sorted(map(str, payload.keys()))))
+            for index, record in enumerate(payload.get("match", [])):
+                if isinstance(record, dict):
+                    print(f"SKYFAIR_SCHEMA selection_{index}_keys=" + ",".join(sorted(map(str, record.keys()))))
+                    for key, value in sorted(record.items(), key=lambda pair: str(pair[0])):
+                        if isinstance(value, (dict, list)):
+                            print(f"SKYFAIR_SCHEMA selection_{index}.{key}_type={type(value).__name__}")
+            return parse_market_snapshot(payload, page_text, team_a, team_b)
         finally:
             await browser.close()
 
