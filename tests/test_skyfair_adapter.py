@@ -47,3 +47,12 @@ def test_rejects_ui_api_disagreement():
 def test_rejects_missing_market_total_label():
     with pytest.raises(SkyfairDataError, match="label was not found"):
         parse_market_snapshot(valid_payload(), "Match Odds In-Play", *TEAMS)
+
+
+def test_report_does_not_mislabel_market_total_as_team_volumes():
+    from cricket_monitor.report import format_report
+    snapshot = parse_market_snapshot(valid_payload(), "Match Odds In-Play MatchedINR 8,750,884,088.10", *TEAMS)
+    report = format_report(snapshot, *TEAMS)
+    assert f"{TEAMS[0]} matched volume: NOT PROVIDED BY SKYFAIR" in report
+    assert f"{TEAMS[1]} matched volume: NOT PROVIDED BY SKYFAIR" in report
+    assert "MARKET TOTAL MATCHED: ₹8,750,884,088.10" in report
