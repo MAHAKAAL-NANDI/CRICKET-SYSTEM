@@ -43,3 +43,16 @@ Until all three requirements are verified, this project must not be described as
 
 ## Separation and secrets
 All code and configuration remain in this repository, separate from `tennis-live-alerts`. Keep `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets; never paste tokens or session credentials into chat or commit them.
+
+
+## Back/Lay liquidity monitor (requested alternative)
+
+The separate liquidity calculation is implemented as:
+- Team A indicator = Team A Back available size + Team B Lay available size.
+- Team B indicator = Team B Back available size + Team A Lay available size.
+
+Each ladder's available sizes are summed across its displayed price levels. The monitor samples these values every second and has a separate five-minute Telegram edit loop using one message per match. Each report shows the two components, combined indicator, change since the previous report, market-wide matched total separately, market status, and timestamp.
+
+**Interpretation:** these combined figures represent available order-book liquidity, not bets already matched. They can rise or fall as orders are added, cancelled, matched, or repriced. They must never be described as actual team-specific traded volume. The adapter rejects unrecognised ladder shapes rather than guessing.
+
+The liquidity parser, report formatter, and continuous monitor loop are code additions only. The production runner/deployment has not yet been switched to this mode or live-tested against a current event. Active selections remain empty and no worker is running.
