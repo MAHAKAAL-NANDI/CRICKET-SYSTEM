@@ -1,28 +1,29 @@
 # Cricket Monitor Status
 
-**Status: Skyfair source verified; first scheduled polling cycle pending.**
+**Status: BLOCKED — no active selection; team-level data and continuous worker are not verified.**
 
-## Verified source contract
-- Source: Skyfair247 public event page, read-only GET requests.
-- Endpoint: `GET /market-data` on the event page.
-- For event `36395133`, market `1.266438012`, the response contained exactly two Match Odds selections: Abu Dhabi Knight Riders and Gulf Giants.
-- Each selection carried the same `matched` value. The public page independently displayed `Matched INR 8,750,884,088.10`, equal to that value. The adapter accepts the value once only after both selection names match and both values agree with the page label.
-- Back/lay liquidity, bookmaker/fancy markets, runner summation, and estimates are excluded.
-- Browser verification run: https://github.com/mantydas6-8016773981/cricket-market-monitor/actions/runs/47544818460
+## Source findings
+- Source remains Skyfair247 only.
+- Public `/market-data` repeats the same market-level matched value on both selection records.
+- Public event data has odds/status metadata but no verified per-runner traded-volume field.
+- Anonymous full-market socket configuration returned no socket endpoint; it requires account ID/token.
+- No account/session credential is requested or bypassed.
 
 ## Selected match
-- Abu Dhabi Knight Riders v Gulf Giants
-- Event ID: `36395133`
-- Match Odds market ID: `1.266438012`
-- Explicit allowlist only; maximum two matches per day. No feed auto-selection.
+- The previous Abu Dhabi Knight Riders v Gulf Giants selection (event `36395133`, market `1.266438012`) was removed from `config/selected_matches.json` after the user confirmed the match ended.
+- Historical state in `config/monitor_state.json` is retained.
+- Current active selection list is empty.
 
-## Runtime behaviour
-- GitHub Actions schedule: every five minutes (UTC cron; queue/start latency may add delay).
-- One initial Telegram message per match, then edit that same message when the report changes.
-- Stop updating after Skyfair reports the market closed/settled.
-- Read-only; no bet placement.
-- State is persisted in `config/monitor_state.json` between Actions runs.
-- Telegram secret: `CRICKET_TELEGRAM_BOT_TOKEN`; chat ID: `1834313082`.
+## Runtime and safety
+- The old GitHub Actions workflow ran one snapshot per five-minute schedule. It was not a continuous one-second sampler.
+- The scheduled workflow now skips diagnostics, browser setup, polling and state persistence when the active selection list is empty.
+- The runner requires explicit verification of team-level traded volume, continuous one-second sampling, and five-minute same-message Telegram editing.
+- The runner also checks that both configured teams have actual runner-level cumulative volume before any Telegram send/edit.
+- No bet-placement routes are used.
 
-## Separation
-All changes are confined to `cricket-market-monitor`. Tennis alert repository and workflows are untouched.
+## Remaining activation requirements
+1. Skyfair supplies an authorized read-only per-selection traded-volume feed.
+2. A suitable continuous worker is deployed.
+3. Live tests verify one-second sampling, per-team deltas, five-minute Telegram edits, and shutdown on market close.
+
+No live market monitor is currently running.
