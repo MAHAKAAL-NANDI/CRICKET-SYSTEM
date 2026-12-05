@@ -31,7 +31,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check operator-selected match list
+        id: selection
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("config/selected_matches.json").read_text())
+          matches = config.get("matches", [])
+          active = isinstance(matches, list) and 0 < len(matches) <= 2
+          with open("$GITHUB_OUTPUT", "a") as output:
+              output.write(f"has_matches={'true' if active else 'false'}\n")
+          print(f"Selected matches: {len(matches) if isinstance(matches, list) else 'invalid'}; active={active}")
+          PY
+        shell: bash
       - name: Diagnose Skyfair public runner matched-volume fields
+        if: steps.selection.outputs.has_matches == 'true'
         run: |
           python - <<'PY'
           import json, urllib.request
@@ -81,14 +96,17 @@ jobs:
               print(f"EVENT_DATA_DIAGNOSTIC_FAILED={type(exc).__name__}: {exc}")
           PY
       - name: Install browser runtime
+        if: steps.selection.outputs.has_matches == 'true'
         run: |
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
       - name: Poll selected Skyfair Match Odds markets
+        if: steps.selection.outputs.has_matches == 'true'
         env:
           CRICKET_TELEGRAM_BOT_TOKEN: ${{ secrets.CRICKET_TELEGRAM_BOT_TOKEN }}
         run: python -m cricket_monitor.runner
       - name: Persist Telegram message IDs and last reports
+        if: steps.selection.outputs.has_matches == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -97,8 +115,6 @@ jobs:
             echo "No state changes to commit."
           else
             git commit -m "Persist cricket monitor Telegram state"
-            # Other diagnostic/config commits may land while this job is running.
-            # Rebase the state-only commit and retry instead of failing on a stale main.
             for attempt in 1 2 3; do
               git fetch origin main
               git rebase origin/main
