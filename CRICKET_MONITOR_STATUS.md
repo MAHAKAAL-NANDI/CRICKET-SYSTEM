@@ -100,3 +100,18 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - Candidate routes are explicitly unverified and must not be used as an API contract until the actual response is captured and validated.
 - The workflow has not yet been run. This chat connection cannot dispatch GitHub Actions runs.
 - This avoids asking the operator to create or upload a HAR file. One manual workflow run is the remaining diagnostic step available without browser DevTools access.
+
+
+## Corrective integrity update (2026-12-05)
+- Guest-source discovery run `47514868464` completed successfully. The unauthenticated Socket.IO probe connected to the public server but received zero `clientEvent` and zero `guestEvent` messages during the observation window.
+- The inspected page code obtains a socket endpoint with a session token and joins an event room. This confirms that merely opening a guest socket is not enough to receive the target market stream.
+- The source evidence shows market-level `totalMatched` and runner price/status fields, but does not establish the four separate matched-side values needed for the operator's formula.
+- Corrected `cricket_monitor/report.py`: it no longer labels aggregate runner totals as Team A/Team B side-specific matched money. It reports the market total when explicitly present and labels both required team formulas unavailable from the verified source.
+- Updated `tests/test_cricket_monitor_core.py` to enforce that runner totals cannot be presented as the required back-plus-opponent-lay totals.
+- Updated `config/target_event.json` to mark the target as `BLOCKED_NO_VERIFIED_GUEST_MATCHED_SIDE_FEED`, with both polling and recurring Telegram market updates explicitly disabled.
+- Updated README with the exact required formulas and the source limitation.
+- No tennis repository, tennis workflow, tennis bot, or tennis configuration was accessed or changed.
+- GitHub Actions core test run triggered by these changes: `47515416398`; result must be checked before calling the code changes test-passing.
+
+## Remaining hard blocker
+The current guest-accessible Skyfair247 source does not provide a verified event subscription plus separate matched Back and Lay values per runner. The user has no Skyfair/BETFAIR account and does not want to supply credentials. Therefore the requested exact team formulas cannot currently be populated from the verified guest feed. Do not turn on scheduled polling or send fabricated team numbers. A supported public feed exposing the four matched-side amounts, or a provider-approved guest subscription mechanism, is required to complete live operation.
