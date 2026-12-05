@@ -1,4 +1,4 @@
-"""Polling orchestration. A verified Skyfair source must implement snapshot()."""
+"""Polling orchestration. A verified Betfair Exchange source must implement snapshot()."""
 import asyncio
 from typing import Protocol
 
@@ -11,7 +11,7 @@ class MarketSource(Protocol):
 
 
 async def monitor_match(source: MarketSource, telegram, team_a: str, team_b: str,
-                        interval_seconds: int = 60, max_consecutive_errors: int = 5):
+                        interval_seconds: int = 300, max_consecutive_errors: int = 5):
     """Send once, edit same Telegram message each poll, stop on closed market."""
     if interval_seconds < 1:
         raise ValueError("interval_seconds must be positive")
