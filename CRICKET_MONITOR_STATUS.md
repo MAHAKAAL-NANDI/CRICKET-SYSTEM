@@ -9,7 +9,7 @@
 - 60-second polling orchestration with bounded consecutive-error handling.
 - Strict Match Odds parser for a captured Betfair-shaped market-book response.
 - Tests reject non-Match-Odds markets, ambiguous runners, invalid volumes, and attempts to treat Back/Lay ladder sizes as matched money.
-- Manual cricket-only Telegram connection-test workflow at `.github/workflows/cricket-telegram-test.yml`; it uses only `CRICKET_TELEGRAM_BOT_TOKEN` and `CRICKET_TELEGRAM_CHAT_ID`, and never prints the token.
+- Manual cricket-only Telegram connection-test workflow at `.github/workflows/cricket-telegram-test.yml`; it reads `CRICKET_TELEGRAM_BOT_TOKEN` and `CRICKET_TELEGRAM_CHAT_ID` from Actions secrets, validates both are present, and never prints the token.
 
 ## Not yet implemented or verified
 - Actual Skyfair247 cricket event-list URL and response schema.
@@ -73,3 +73,9 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - Inspected the previous failed manual Telegram run (GitHub Actions run 47438343605). The job reached Telegram but failed with a generic `HTTPError`; the old workflow hid Telegram's response body, so it did not identify whether the API rejected the token or chat.
 - Updated `.github/workflows/cricket-telegram-test.yml` to report Telegram's HTTP status and API description while never printing the bot token or request URL.
 - Operator now confirms Telegram is ready. The latest diagnostic workflow has not yet been manually dispatched, so delivery is still operator-confirmed rather than independently tested by this chat.
+
+
+## Telegram connection-test secret fix (2026-12-05)
+- Fixed a configuration mismatch: the manual Telegram test previously hardcoded the chat ID despite the project specifying a separate cricket chat-ID secret.
+- The workflow now reads both `CRICKET_TELEGRAM_BOT_TOKEN` and `CRICKET_TELEGRAM_CHAT_ID` from repository Actions secrets and reports which secret is missing without exposing the token.
+- This fixes the test workflow's credential wiring; it does not establish successful Telegram delivery or provide the missing Skyfair247 market feed.
