@@ -17,6 +17,7 @@ Standalone cricket-only project. It does not call or modify the tennis alert rep
 - The workflow is scheduled every five minutes, but GitHub Actions scheduling is not an always-on or exact-time service.
 - The public Skyfair `/market-data` response repeats the same market-level `matched` value for both selections. It is not two team-level totals.
 - The public event-data endpoint exposes odds/status fields but no verified per-runner traded-volume field.
+- A fresh scan of the public full-market JavaScript confirmed the Market Depth panel hard-codes `Selection Volume` and `Last price` as `–`; its own source comment says the public feed supplies market total matched and best three Back/Lay prices with available amounts, but no selection volume, last traded price, price history, or traded amounts.
 - Skyfair's frontend requests a socket endpoint using an account ID and token. The unauthenticated configuration probe returned no socket endpoint.
 
 ## Current status: BLOCKED
