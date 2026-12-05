@@ -9,26 +9,27 @@
     "send_telegram_for_unselected_matches": false,
     "empty_selection_means_no_match_alerts": true
   },
-  "poll_interval_seconds": 300,
+  "poll_interval_seconds": 1,
+  "report_interval_seconds": 300,
   "read_only": true,
-  "reporting_mode": "single_market_total_matched",
+  "reporting_mode": "team_level_traded_volume",
   "market_page_pattern": "https://skyfair247.live/event?type=4&id={event_id}&market={market_id}",
   "alternate_full_market_page_pattern": "https://www.faire247.live/d/dash/fullmarket/4/{event_id}/{market_id}",
   "source_verification": {
     "public_market_page_displays_market_level_matched_value": true,
     "api_endpoint_discovered": true,
     "response_schema_verified": true,
-    "live_polling_enabled": true,
-    "verification_method": "GET /market-data match[].matched repeated identically across the two selected outcomes and cross-checked to the public page's Matched INR label",
+    "live_polling_enabled": false,
     "team_level_traded_volume_verified": false,
     "continuous_one_second_sampling_verified": false,
     "telegram_five_minute_edit_loop_verified": false,
     "last_verified_finding": "Public Skyfair event data exposes market odds but no per-runner traded volume; public market-data matched value repeats the same market total for both selections; socket configuration requires account id/token and is empty without them."
   },
   "volume_policy": {
-    "accepted_field": "Skyfair247 /market-data match[].matched, accepted once only after both configured selections match and values are identical and match the public market-level Matched INR label",
+    "accepted_field": "Only a Skyfair-authorized cumulative traded/matched amount explicitly attached to each Match Odds selection",
     "never_use": [
-      "runner totals",
+      "market-level matched total as a team total",
+      "runner totals without source-level field verification",
       "back/lay available liquidity",
       "sum of runner volumes",
       "estimated or inferred volume"
@@ -44,7 +45,7 @@
   "status": "BLOCKED_TEAM_LEVEL_TRADED_VOLUME_AND_CONTINUOUS_WORKER",
   "selected_matches_file": "config/selected_matches.json",
   "operational_limits": {
-    "current_polling": "one GitHub Actions cycle on a five-minute schedule; scheduled start time is not guaranteed",
+    "current_polling": "disabled; previous GitHub Actions job performed one snapshot per five-minute scheduled run",
     "requested_sampling": "one-second continuous sampling is not implemented or verified",
     "requested_reporting": "five-minute Telegram edit loop is not implemented or verified",
     "team_volume": "unavailable until Skyfair exposes selection-level traded volume through an authorized Skyfair endpoint"
