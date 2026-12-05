@@ -85,3 +85,11 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 ## Telegram delivery verification (2026-12-05)
 - Verified the manual Telegram connection-test run `47487612224`: conclusion `success`; Telegram API returned `ok`, accepted the configured chat ID, and returned message ID `6`.
 - The connection test proves bot-to-chat delivery for the cricket bot. It is not evidence that live market updates are running.
+
+
+## Latest supplied market URL (2026-12-05, 15:27 IST)
+- Updated `config/target_event.json` to the operator's latest URL: https://www.faire247.live/d/dash/fullmarket/4/36394714/1.266451025
+- Configured event `36394714`, market `1.266451025`, Match Odds, and 60-second polling target.
+- The event identity is Sydney Sixers W v Perth Scorchers W, as previously identified from this event page.
+- This is target configuration only. The Skyfair247 cricket market-book HTTP endpoint and response schema remain unverified; no live polling is enabled and no market/team volume is claimed.
+- Next gate: obtain and validate the page's actual market-book response, including explicit cumulative market matched volume and any explicit per-runner matched volume. Do not infer team amounts from Back/Lay available liquidity.
