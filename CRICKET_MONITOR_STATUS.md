@@ -1,35 +1,31 @@
 # Cricket Monitor Status
 
-## Agreed reporting configuration
+## Agreed configuration
 - Preferred source: Betfair Exchange.
-- Report one figure only: the Match Odds market-level total matched volume.
-- No separate Team A / Team B figures and no Back/Lay split.
-- Up to 2 operator-selected cricket matches per day.
+- Report one figure only: Match Odds market-level total matched volume.
+- No Team A / Team B figures and no Back/Lay split.
+- Maximum 2 operator-selected matches per day.
 - Five-minute polling target.
 - Telegram sends one initial message and edits the same message on subsequent updates.
-- Entirely separate from the tennis repository.
+- Completely separate from the tennis repository.
 
-## Betfair API feasibility
-Betfair's current official developer documentation says the Delayed Application Key can provide market-level total matched volume, while total matched volume per selection is unavailable. The Delayed key is delayed and its stream updates are conflated; it is intended for development/testing.
+## Current blockers
+1. Betfair's current developer documentation lists India among API-restricted IP regions. Do not use a VPN to bypass regional restrictions.
+2. Official Betfair documentation is inconsistent about whether the Delayed Application Key returns market-level total matched: its overview table says yes, but detailed text says the Delayed key does not return traded-volume data through listMarketBook. A real permitted API response must settle this before coding the field parser.
+3. No Betfair source adapter exists in this repository.
+4. Betfair account credentials, App Key and session token are not configured.
+5. No end-to-end market-data-to-Telegram test has been run.
 
-A separate access blocker remains: Betfair lists India among regions restricted from API access. A VPN must not be used to bypass regional restrictions. Account, application key and session token are also required. The Live key is not a general read-only workaround and has a £499 activation fee for personal betting use.
-
-## Implemented project components
-- Source-independent snapshot model and reporting safeguards.
+## Existing components
+- Generic polling orchestration with 300-second default.
 - Telegram send-once / edit-same-message client.
-- Polling orchestration default set to 300 seconds.
-- Previous cricket-only Telegram connection test verified message delivery only.
+- Core compile and unit-test workflow; latest run succeeded.
 
-## Not implemented or verified
-- Lawful Betfair API access from the user's region.
-- Live Betfair cricket market adapter and parser.
-- End-to-end market-to-Telegram test.
+## Activation
+Polling is disabled. Recurring Telegram updates are disabled. Do not activate until lawful API access, market-total field availability, adapter parsing, and Telegram integration are all verified.
 
-## Activation status
-Polling is disabled. Recurring Telegram market updates are disabled. Do not activate until lawful Betfair API access is confirmed and a real cricket Match Odds response containing the market-level total matched field has been validated.
+## Separation
+Do not modify, invoke, or share configuration, secrets, schedules, workflows, or Telegram message state with the tennis alert repository.
 
 ## Data integrity
-Report only the single market-level total matched value. Never substitute available liquidity, estimates, runner allocations, or inferred Back/Lay values.
-
-## Replacement-provider investigation — 2026-12-05
-Sportbex documents a cricket market endpoint with market and per-runner totalMatched fields, but production access requires a paid plan and server-IP whitelisting. It is not configured or approved. Betfair remains the user's preference.
+Never replace matched volume with available liquidity or estimates. Report only the single market-level total matched figure if explicitly returned and validated.
