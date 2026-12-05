@@ -115,3 +115,13 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 
 ## Remaining hard blocker
 The current guest-accessible Skyfair247 source does not provide a verified event subscription plus separate matched Back and Lay values per runner. The user has no Skyfair/BETFAIR account and does not want to supply credentials. Therefore the requested exact team formulas cannot currently be populated from the verified guest feed. Do not turn on scheduled polling or send fabricated team numbers. A supported public feed exposing the four matched-side amounts, or a provider-approved guest subscription mechanism, is required to complete live operation.
+
+
+## Final verification correction (2026-12-05)
+- The earlier historical note saying the source-discovery workflow had not run is superseded: it completed as run `47514868464`, and its guest socket probe received zero subscribed market events.
+- Cricket core test run `47515416398` completed with conclusion `success`. Both module compilation and the cricket-only pytest suite passed.
+- The current canonical target is the value in `config/target_event.json`: event `36394714`, market `1.266451025`, Sydney Sixers W v Perth Scorchers W. An older entry in this status file referring to event `36382960` is historical and is not the current configuration.
+- Telegram delivery is verified independently by run `47487612224`; this does not mean market polling is active.
+- Production remains deliberately disabled: `polling_enabled=false` and `telegram_market_updates_enabled=false`. No scheduled cricket market workflow is enabled.
+- No changes were made to `tennis-live-alerts`. The cricket project remains isolated.
+- Next technical gate is a Skyfair-approved public/guest subscription or documented market-book response containing the exact matched-side data required by the configured formulas. Do not reuse generic Betfair API examples as proof of Skyfair support.
