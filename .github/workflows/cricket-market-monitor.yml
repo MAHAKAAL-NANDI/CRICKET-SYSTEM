@@ -97,5 +97,18 @@ jobs:
             echo "No state changes to commit."
           else
             git commit -m "Persist cricket monitor Telegram state"
-            git push origin HEAD:main
+            # Other diagnostic/config commits may land while this job is running.
+            # Rebase the state-only commit and retry instead of failing on a stale main.
+            for attempt in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then
+                echo "Monitor state persisted on attempt $attempt."
+                exit 0
+              fi
+              echo "Push attempt $attempt failed; retrying after refreshing main."
+              sleep 2
+            done
+            echo "Unable to persist monitor state after three attempts."
+            exit 1
           fi
