@@ -81,6 +81,7 @@ async def main():
     print("TEAM_B=" + TEAM_NAMES[1])
     json_summaries = []
     response_errors = []
+    response_tasks = []
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -127,19 +128,21 @@ async def main():
             except Exception as exc:
                 response_errors.append(type(exc).__name__)
 
-        page.on("response", lambda response: asyncio.create_task(inspect_response(response)))
+        page.on("response", lambda response: response_tasks.append(asyncio.create_task(inspect_response(response))))
         try:
             response = await page.goto(EVENT_URL, wait_until="domcontentloaded", timeout=45000)
             print(f"PAGE_HTTP={response.status if response else 'no-response'}")
         except Exception as exc:
             print(f"PAGE_NAVIGATION={type(exc).__name__}: {exc}")
         await page.wait_for_timeout(15000)
+        if response_tasks:
+            await asyncio.gather(*response_tasks, return_exceptions=True)
 
         try:
             title = await page.title()
-            print("PAGE_TITLE=" + re.sub(r"\\s+", " ", title)[:180])
+            print("PAGE_TITLE=" + re.sub(r"\s+", " ", title)[:180])
             body_text = await page.locator("body").inner_text(timeout=10000)
-            lines = [re.sub(r"\\s+", " ", line).strip() for line in body_text.splitlines()]
+            lines = [re.sub(r"\s+", " ", line).strip() for line in body_text.splitlines()]
             lines = [line for line in lines if line]
             terms = ("total matched", "selection volume", "last price", "traded", "to back", "to lay")
             selected = []
