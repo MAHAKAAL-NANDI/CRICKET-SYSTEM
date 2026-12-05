@@ -6,8 +6,9 @@
 - Betfair Exchange read-only `listMarketBook` adapter.
 - Strict parser for the single market-level `MarketBook.totalMatched` field.
 - One-number Telegram report; runner totals and Back/Lay liquidity are excluded.
+- Two-match runner with a hard maximum of two configured market slots.
+- Five-minute minimum polling interval.
 - Existing polling loop sends once, edits the same Telegram message, and stops on CLOSED/SETTLED.
-- Five-minute default polling interval.
 - Unit tests for parser validation, missing/invalid values, request shape, and report output.
 
 ## Not activated
