@@ -2,6 +2,9 @@ name: Skyfair cricket source discovery
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/skyfair-source-discovery.yml'
 
 permissions:
   contents: read
