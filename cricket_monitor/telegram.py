@@ -1,5 +1,6 @@
-"""Minimal Telegram Bot API client; edits one existing message after first send."""
+"""Minimal Telegram Bot API client; never expose the bot token in exceptions."""
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -21,10 +22,22 @@ class TelegramClient:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 result = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                body = json.loads(exc.read().decode("utf-8"))
+                description = str(body.get("description") or "Telegram HTTP error")
+            except Exception:
+                description = "Telegram returned an unreadable HTTP error"
+            # Do not include the exception itself: urllib errors can contain the token URL.
+            raise TelegramError(f"Telegram {method} failed (HTTP {exc.code}): {description}") from None
         except Exception as exc:
-            raise TelegramError(f"Telegram {method} request failed: {exc}") from exc
-        if not result.get("ok"):
-            raise TelegramError(f"Telegram {method} rejected the request.")
+            # Report the exception class only; never include request URL or credentials.
+            raise TelegramError(
+                f"Telegram {method} request failed: {type(exc).__name__}"
+            ) from None
+        if not isinstance(result, dict) or not result.get("ok"):
+            description = result.get("description", "Telegram rejected the request") if isinstance(result, dict) else "Invalid Telegram response"
+            raise TelegramError(f"Telegram {method} rejected the request: {description}")
         return result["result"]
 
     def send(self, text: str) -> int:
