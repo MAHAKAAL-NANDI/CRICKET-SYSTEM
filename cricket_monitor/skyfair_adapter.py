@@ -1,4 +1,4 @@
-"""Read-only Skyfair247 Match Odds market total via the public event page."""
+"""Read-only Skyfair247 Match Odds market and available-liquidity adapter."""
 from __future__ import annotations
 
 import asyncio
@@ -7,17 +7,45 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
-from .models import MarketSnapshot, RunnerVolume
+from .models import MarketSnapshot, RunnerLiquidity, RunnerVolume
 
 
 class SkyfairDataError(RuntimeError):
-    """Raised when the public Skyfair page cannot verify a safe market total."""
+    """Raised when the public Skyfair page cannot verify a safe market snapshot."""
+
+
+def _ladder_available(levels, label: str) -> float:
+    """Sum available size across explicit [price, size] or size-bearing levels."""
+    if levels is None:
+        raise SkyfairDataError(f"Skyfair {label} ladder is missing.")
+    if not isinstance(levels, list):
+        raise SkyfairDataError(f"Skyfair {label} ladder is not a list.")
+    total = Decimal("0")
+    for level in levels:
+        size = None
+        if isinstance(level, (list, tuple)) and len(level) >= 2:
+            size = level[1]
+        elif isinstance(level, dict):
+            for key in ("size", "amount", "available", "volume"):
+                if key in level:
+                    size = level[key]
+                    break
+        if size is None:
+            raise SkyfairDataError(f"Skyfair {label} ladder level has no recognised size field.")
+        try:
+            value = Decimal(str(size).replace(",", "").strip())
+        except (InvalidOperation, AttributeError):
+            raise SkyfairDataError(f"Skyfair {label} ladder contains a non-numeric size.") from None
+        if not value.is_finite() or value < 0:
+            raise SkyfairDataError(f"Skyfair {label} ladder contains an invalid size.")
+        total += value
+    return float(total)
 
 
 def parse_market_snapshot(payload: dict, page_text: str, team_a: str, team_b: str) -> MarketSnapshot:
-    """Read the identical matched value on both selections exactly once.
+    """Parse market total and per-runner available Back/Lay liquidity.
 
-    The value must also equal the event page's market-level Matched INR label.
+    The repeated matched field is market-level and is never used as team volume.
     """
     records = payload.get("match") if isinstance(payload, dict) else None
     if not isinstance(records, list) or len(records) != 2:
@@ -41,6 +69,14 @@ def parse_market_snapshot(payload: dict, page_text: str, team_a: str, team_b: st
         raise SkyfairDataError("The event page's market-level Matched value was unreadable.") from None
     if ui_value != values[0].quantize(Decimal("0.01")):
         raise SkyfairDataError("The API matched value does not equal the page's market-level Matched label.")
+
+    liquidity = []
+    for name in (team_a, team_b):
+        record = by_name[name.casefold()]
+        back = _ladder_available(record.get("back"), f"{name} Back")
+        lay = _ladder_available(record.get("lay"), f"{name} Lay")
+        liquidity.append(RunnerLiquidity(name=name, back_available=back, lay_available=lay))
+
     status_text = page_text.casefold()
     if re.search(r"market\s+(?:is\s+)?(?:closed|settled)", status_text):
         market_status = "CLOSED"
@@ -55,6 +91,7 @@ def parse_market_snapshot(payload: dict, page_text: str, team_a: str, team_b: st
         market_status=market_status,
         total_matched=float(values[0]),
         runners=(RunnerVolume(team_a), RunnerVolume(team_b)),
+        liquidity=tuple(liquidity),
         currency="INR",
         observed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
@@ -91,14 +128,10 @@ async def fetch_snapshot(event_id: str, market_id: str, team_a: str, team_b: str
             if not captured:
                 raise SkyfairDataError("No successful Skyfair /market-data response was observed.")
             payload = captured[-1]
-            # Schema-only diagnostics: never print raw values or request credentials.
             print("SKYFAIR_SCHEMA top_level_keys=" + ",".join(sorted(map(str, payload.keys()))))
             for index, record in enumerate(payload.get("match", [])):
                 if isinstance(record, dict):
                     print(f"SKYFAIR_SCHEMA selection_{index}_keys=" + ",".join(sorted(map(str, record.keys()))))
-                    for key, value in sorted(record.items(), key=lambda pair: str(pair[0])):
-                        if isinstance(value, (dict, list)):
-                            print(f"SKYFAIR_SCHEMA selection_{index}.{key}_type={type(value).__name__}")
             return parse_market_snapshot(payload, page_text, team_a, team_b)
         finally:
             await browser.close()
