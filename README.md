@@ -2,26 +2,34 @@
 
 Standalone cricket-only project. It does not call or modify the tennis alert repository.
 
-## Intended behaviour
-- Source: Skyfair247 cricket Match Odds.
-- Telegram alerts only for matches explicitly selected by the operator.
-- No automatic selection or alerting for other matches in the feed.
+## Required behaviour
+- Source: Skyfair247 only. Skyfair may be powered by Betfair, but this monitor does not connect to Betfair or Bet Angel.
+- Only operator-selected cricket matches are monitored; no automatic feed selection.
 - Maximum two selected matches per day.
-- Poll every 300 seconds after source verification.
-- Send one initial Telegram message and edit that same message on subsequent polls.
-- Stop when the market closes or settles.
+- Match Odds market only.
 - Read-only; no bet placement.
+- Required target: sample actual matched/traded money for each team every second, calculate each team's incremental matched money, and edit one Telegram message per match every five minutes.
+- Stop updates when the market is closed or settled.
 
-## Match selection and safety
-The explicit allowlist is `config/selected_matches.json`. It is empty by default. The launcher refuses to run with an empty selection, more than two selections, malformed/duplicate selections, or an unverified source. It does not fall back to Betfair.
+## Verified implementation
+- A GitHub Actions polling cycle can read the selected Skyfair market and update the configured Telegram message.
+- Telegram message IDs and last reports are persisted in the repository.
+- The workflow is scheduled every five minutes, but GitHub Actions scheduling is not an always-on or exact-time service.
+- The public Skyfair `/market-data` response repeats the same market-level `matched` value for both selections. It is not two team-level totals.
+- The public event-data endpoint exposes odds/status fields but no verified per-runner traded-volume field.
+- Skyfair's frontend requests a socket endpoint using an account ID and token. The unauthenticated configuration probe returned no socket endpoint.
 
-## Current activation status
-**Not live.** The public event pages load and the site's JavaScript references `POST https://sky.api247.live/api8/getEventData`, but the direct probe returned HTTP 404. The API response schema and market-level `totalMatched` field are not verified. Therefore no Skyfair adapter, scheduled polling, or Telegram market alerts are enabled.
+## Current status: BLOCKED
+The requested team-by-team matched-money calculation cannot be implemented accurately until Skyfair provides an authorized endpoint/feed exposing selection-level traded volume. The current workflow is not the requested continuous one-second sampler and five-minute reporting loop.
 
-Telegram client code is present, but cricket-specific secret configuration and an end-to-end delivery test remain unconfirmed. Do not paste bot tokens into chat or commit them to the repository.
+Do not treat market total matched as either team's matched money. Do not divide the market total, infer team shares, or substitute Back/Lay available liquidity.
 
-## Data integrity
-Only an explicit market-level matched field is acceptable. Never derive the figure from runner totals or available Back/Lay liquidity. If the source does not provide an explicit market-wide total, report N/A.
+## Activation requirements
+1. Skyfair confirms an authorized read-only API/socket route and schema for each selection's traded volume.
+2. A continuously running worker is deployed with permission to use that Skyfair route.
+3. One-second sampling, per-team deltas, five-minute same-message Telegram edits, and closed-market shutdown pass live integration tests.
 
-## Separation
-All code and configuration remain in this repository. The tennis repository and its secrets/workflows are not to be modified.
+Until all three requirements are verified, this project must not be described as fully ready or active.
+
+## Separation and secrets
+All code and configuration remain in this repository, separate from `tennis-live-alerts`. Keep `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets; never paste tokens or session credentials into chat or commit them.
