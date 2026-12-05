@@ -88,3 +88,84 @@ jobs:
           if not candidates:
               print("No route candidates found in publicly accessible HTML/JavaScript.")
           PY
+
+      - name: Probe public guest Socket.IO feed without account credentials
+        run: |
+          python -m pip install --quiet "python-socketio[client]>=5,<6"
+          python - <<'PY'
+          import json
+          import re
+          import socketio
+          import time
+
+          sio = socketio.Client(
+              reconnection=False,
+              logger=False,
+              engineio_logger=False,
+              request_timeout=10,
+          )
+          received = {"clientEvent": 0, "guestEvent": 0}
+
+          SENSITIVE = re.compile(r"(token|cookie|auth|secret|password|session|credential|api.?key)", re.I)
+          INTERESTING = re.compile(r"(matched|volume|runner|back|lay|market|event|status|total)", re.I)
+
+          def shape(value, prefix="", depth=0):
+              if depth > 5:
+                  return
+              if isinstance(value, dict):
+                  for key, item in list(value.items())[:100]:
+                      key = str(key)
+                      if SENSITIVE.search(key):
+                          print(f"FIELD {prefix}{key}=<redacted>")
+                      elif isinstance(item, (dict, list)):
+                          print(f"FIELD {prefix}{key}=<{type(item).__name__}>")
+                          shape(item, prefix + key + ".", depth + 1)
+                      elif INTERESTING.search(key):
+                          if re.search(r"(matched|volume|totalmatched)", key, re.I) and isinstance(item, (int, float)):
+                              print(f"FIELD {prefix}{key}={item}")
+                          else:
+                              print(f"FIELD {prefix}{key}=<{type(item).__name__}>")
+              elif isinstance(value, list):
+                  for index, item in enumerate(value[:10]):
+                      shape(item, prefix + f"[{index}].", depth + 1)
+
+          @sio.event
+          def connect():
+              print("GUEST_SOCKET connected")
+
+          @sio.event
+          def connect_error(data):
+              print("GUEST_SOCKET connect_error=" + type(data).__name__)
+
+          @sio.event
+          def disconnect():
+              print("GUEST_SOCKET disconnected")
+
+          def handle(event_name):
+              def callback(data):
+                  received[event_name] += 1
+                  print(f"GUEST_SOCKET_EVENT {event_name} count={received[event_name]}")
+                  shape(data)
+              return callback
+
+          sio.on("clientEvent", handler=handle("clientEvent"))
+          sio.on("guestEvent", handler=handle("guestEvent"))
+
+          try:
+              sio.connect(
+                  "https://sky.api247.live",
+                  transports=["websocket", "polling"],
+                  socketio_path="pubsub/socket.io",
+                  wait_timeout=12,
+              )
+              deadline = time.time() + 25
+              while time.time() < deadline and sio.connected:
+                  time.sleep(1)
+          except Exception as exc:
+              print("GUEST_SOCKET probe_failed=" + type(exc).__name__)
+          finally:
+              if sio.connected:
+                  sio.disconnect()
+
+          print("GUEST_SOCKET_EVENT_COUNTS " + json.dumps(received, sort_keys=True))
+          PY
