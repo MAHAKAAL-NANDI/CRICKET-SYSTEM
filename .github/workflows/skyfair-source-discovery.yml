@@ -62,7 +62,7 @@ jobs:
                   with urllib.request.urlopen(req, timeout=20) as response:
                       js = response.read(5_000_000).decode("utf-8", "replace")
                   for needle in ("getEventData", "getMarketBook", "getMarketData", "marketDetails",
-                                 "getdataendpoint", "messageType===ve.l.matchOdds", "market-data", "totalMatched", "matched", "runner1Matched", "runner2Matched", "runner1TotalMatched", "runner2TotalMatched", "tradedVolume", "matchedSize", "selectionMatched", "runnerMatched", "volume", "runner1BackSize1", "runner2BackSize1", "getprembook", "getskyfairallevents"):
+                                 "getdataendpoint", "messageType===ve.l.matchOdds", "market-data", "totalMatched", "matched", "runner1Matched", "runner2Matched", "runner1TotalMatched", "runner2TotalMatched", "tradedVolume", "matchedSize", "selectionMatched", "runnerMatched", "volume", "runner1BackSize1", "runner2BackSize1", "getprembook", "getskyfairallevents", "market-details", "Selection Volume", "selectionVolume", "selectionMatched", "traded", "runnerVolume", "matchedVolume", "matchedByRunner", "getMarketDetails", "getMarketDepth", "priceOverTime", "Market Depth", "lastPriceMatched"):
                       positions = [m.start() for m in re.finditer(re.escape(needle), js, re.I)][:3]
                       for pos in positions:
                           snippet = js[max(0,pos-240):min(len(js),pos+520)]
