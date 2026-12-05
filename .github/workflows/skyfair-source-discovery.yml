@@ -79,7 +79,7 @@ jobs:
           # Probe the public event-data endpoint found in the site's own JavaScript.
           import json
           api_url = "https://sky.api247.live/api8/getEventData"
-          payload = json.dumps({"eventId": "36394714"}).encode()
+          payload = json.dumps({"eventId": "36395133"}).encode()
           api_headers = dict(headers)
           api_headers["Content-Type"] = "application/json"
           api_headers["Origin"] = "https://skyfair247.live"
