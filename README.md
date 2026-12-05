@@ -2,28 +2,26 @@
 
 Standalone cricket-only project. It does not call or modify the tennis alert repository.
 
-## Agreed behaviour
+## Intended behaviour
 - Source: Skyfair247 cricket Match Odds.
-- **Telegram alerts only for match(es) explicitly selected by the operator.**
-- No automatic selection or alerting for other matches found in the Skyfair247 feed.
-- An empty selected-match list means no match alerts are sent.
-- Maximum two operator-selected matches per day.
-- One displayed figure: explicit market-level matched total only.
-- Poll every 300 seconds (5 minutes).
-- Telegram sends one initial message and edits the same message on subsequent polls.
+- Telegram alerts only for matches explicitly selected by the operator.
+- No automatic selection or alerting for other matches in the feed.
+- Maximum two selected matches per day.
+- Poll every 300 seconds after source verification.
+- Send one initial Telegram message and edit that same message on subsequent polls.
 - Stop when the market closes or settles.
-- Read-only monitoring; no bet placement.
+- Read-only; no bet placement.
 
-## Source discovery
-The public Skyfair247 event page displays a Match Odds market-level "Matched" amount. Known page patterns:
+## Match selection and safety
+The explicit allowlist is `config/selected_matches.json`. It is empty by default. The launcher refuses to run with an empty selection, more than two selections, malformed/duplicate selections, or an unverified source. It does not fall back to Betfair.
 
-- Event: https://skyfair247.live/event?type=4&id={event_id}&market={market_id}
-- Full market: https://www.faire247.live/d/dash/fullmarket/4/{event_id}/{market_id}
+## Current activation status
+**Not live.** The public event pages load and the site's JavaScript references `POST https://sky.api247.live/api8/getEventData`, but the direct probe returned HTTP 404. The API response schema and market-level `totalMatched` field are not verified. Therefore no Skyfair adapter, scheduled polling, or Telegram market alerts are enabled.
 
-The API endpoint and JSON response contract still need verification. Polling and Telegram market updates remain disabled until the endpoint, response schema, status mapping, and real market-level matched field are verified.
+Telegram client code is present, but cricket-specific secret configuration and an end-to-end delivery test remain unconfirmed. Do not paste bot tokens into chat or commit them to the repository.
 
 ## Data integrity
-Only an explicit market-level matched field is acceptable. Never derive the figure from runner totals or available Back/Lay liquidity. If the API response does not expose an explicit market-level value, report N/A.
+Only an explicit market-level matched field is acceptable. Never derive the figure from runner totals or available Back/Lay liquidity. If the source does not provide an explicit market-wide total, report N/A.
 
 ## Separation
 All code and configuration remain in this repository. The tennis repository and its secrets/workflows are not to be modified.
