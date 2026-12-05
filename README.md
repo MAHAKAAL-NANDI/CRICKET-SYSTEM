@@ -3,7 +3,7 @@
 Standalone cricket-only project. It does not call or modify the tennis alert repository.
 
 ## Required behaviour
-- Source: Skyfair247 only. Skyfair may be powered by Betfair, but this monitor does not connect to Betfair or Bet Angel.
+- Source: Skyfair247 only. No fallback to Betfair, Bet Angel, or another provider.
 - Only operator-selected cricket matches are monitored; no automatic feed selection.
 - Maximum two selected matches per day.
 - Match Odds market only.
@@ -18,12 +18,19 @@ Standalone cricket-only project. It does not call or modify the tennis alert rep
 - The full-market socket configuration request requires account ID/token and returns no socket endpoint without them. No authentication bypass is used.
 - Telegram connectivity was tested, but that does not prove market-data reporting works.
 
+## Core code now prepared
+- The in-process monitor engine now separates one-second source sampling from five-minute Telegram reporting.
+- It compensates for fetch latency to maintain a one-second sampling cadence, calculates runner-level increases from the previous report baseline, edits the same Telegram message, and stops on CLOSED/SETTLED.
+- It refuses to send any report unless both selected runners have actual cumulative matched-volume fields.
+- The report formatter displays each team's own cumulative volume and delta; market total remains a separate field.
+- Automated test runs for the latest sampler changes are pending. This core engine is not yet connected to a continuously running deployment.
+
 ## Current status: BLOCKED — NOT RUNNING
-- The old Abu Dhabi Knight Riders v Gulf Giants match (event `36395133`, market `1.266438012`) has been removed from the active selection list because the match ended. Historical state was retained.
+- The old Abu Dhabi Knight Riders v Gulf Giants match (event `36395133`, market `1.266438012`) has been removed from the active selection list because the match ended. Historical state was retained and marked disabled.
 - The active match allowlist is currently empty.
-- The scheduled GitHub Actions workflow now skips its data-diagnostic, browser-install, polling, and state-write steps when no match is selected.
-- The current workflow used to run one snapshot per five-minute scheduled invocation. It was not a continuous one-second sampler and did not implement the required five-minute reporting loop.
-- The runner now fails closed unless Skyfair team-level volume, one-second sampling, and five-minute Telegram editing are all explicitly verified. It also refuses to send/edit if either team's actual volume is missing.
+- The scheduled GitHub Actions workflow skips diagnostics, browser setup, polling, and state writes when no match is selected.
+- GitHub Actions currently has a five-minute schedule and performs one snapshot per run; it is not the required continuously running one-second worker.
+- The runner fails closed unless Skyfair team-level volume, one-second sampling, and five-minute Telegram editing are all explicitly verified.
 
 Do not treat market total matched as either team's matched money. Do not divide the market total, infer team shares, or substitute Back/Lay available liquidity.
 
