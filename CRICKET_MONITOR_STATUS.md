@@ -67,3 +67,9 @@ Obtain a documented or directly observable Skyfair247 cricket response for (a) e
 - The repository's Telegram client and manual test workflow are present. This chat's GitHub connection is read-only for Actions execution and cannot inspect secret values or dispatch the manual Telegram test, so successful delivery is not independently confirmed here.
 - The remaining production blocker is the Skyfair247 cricket source contract: actual event/market HTTP endpoints, authentication (if any), response schema, and explicit matched-volume fields are not verified.
 - Do not substitute an unrelated third-party Betfair-shaped API. Do not enable recurring polling until the Skyfair247 endpoint and payload are captured and parsed successfully.
+
+
+## Telegram test diagnostic correction (2026-12-05)
+- Inspected the previous failed manual Telegram run (GitHub Actions run 47438343605). The job reached Telegram but failed with a generic `HTTPError`; the old workflow hid Telegram's response body, so it did not identify whether the API rejected the token or chat.
+- Updated `.github/workflows/cricket-telegram-test.yml` to report Telegram's HTTP status and API description while never printing the bot token or request URL.
+- Operator now confirms Telegram is ready. The latest diagnostic workflow has not yet been manually dispatched, so delivery is still operator-confirmed rather than independently tested by this chat.
