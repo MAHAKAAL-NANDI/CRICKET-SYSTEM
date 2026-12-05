@@ -144,3 +144,14 @@ The current guest-accessible Skyfair247 source does not provide a verified event
 - Sportbex documentation confirms a cricket Match Odds endpoint with market totalMatched and runner totalMatched, plus a tradedVolume ladder. The documented values are examples, not a live response for the configured target event.
 - Sportbex access is described as server-IP-whitelisted; no account, subscription, payment, or IP allowlisting has been created. GitHub-hosted runner access and event coverage remain unverified.
 - No recurring polling or Telegram market updates have been enabled. Tennis repository remains untouched.
+
+
+## Betwatch selected as sole source (2026-12-05)
+- Operator selected Betwatch as the only intended source.
+- Updated `config/target_event.json` to remove the old Skyfair event and market identifiers. They must not be reused as Betwatch identifiers.
+- Configured cricket, a maximum of two operator-selected matches per day, and a 300-second polling interval.
+- Betwatch's official API page documents REST access and a football live endpoint example, but the exact cricket endpoint, authentication contract, and cricket payload schema have not been verified in this repository.
+- The API trial is temporary (14 days / 1,000 requests); the published API pricing page lists API access from €100/month. This does not provide a permanent free live API.
+- No Betwatch API key is configured in the repository, no real cricket API response has been tested, and no Betwatch adapter exists yet.
+- Therefore `polling_enabled=false` and `telegram_market_updates_enabled=false` remain intentional. Telegram delivery is separately verified, but live market updates are not active.
+- Next gate: verify the exact Betwatch cricket endpoint/authentication and inspect a real Match Odds payload before implementing an adapter. Do not guess endpoints or invent matched-volume values.
