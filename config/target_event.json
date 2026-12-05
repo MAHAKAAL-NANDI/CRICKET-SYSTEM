@@ -35,5 +35,6 @@
     "chat_id_configured": false,
     "selected_matches_only": true
   },
-  "status": "SOURCE_SELECTED_ENDPOINT_DISCOVERY_REQUIRED"
+  "status": "BLOCKED_SKYFAIR_API_404_AND_NO_SELECTED_MATCHES",
+  "selected_matches_file": "config/selected_matches.json"
 }
