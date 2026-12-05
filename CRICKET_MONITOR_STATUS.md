@@ -125,3 +125,12 @@ The current guest-accessible Skyfair247 source does not provide a verified event
 - Production remains deliberately disabled: `polling_enabled=false` and `telegram_market_updates_enabled=false`. No scheduled cricket market workflow is enabled.
 - No changes were made to `tennis-live-alerts`. The cricket project remains isolated.
 - Next technical gate is a Skyfair-approved public/guest subscription or documented market-book response containing the exact matched-side data required by the configured formulas. Do not reuse generic Betfair API examples as proof of Skyfair support.
+
+
+## Additional market-data capability check (2026-12-05)
+- Checked the official Betfair Exchange API documentation for the data fields available from a standard market-book request. It distinguishes available Back/Lay offers from the EX_TRADED ladder and documents market/runner traded volume; it does not document a public guest field containing the four requested cross-team Back/Lay totals.
+- This matters because a runner's aggregate `totalMatched` is not itself the requested Back-versus-opposing-Lay split, and available ladder sizes are unmatched liquidity.
+- The Skyfair page's observed public code exposes `totalMatched` plus runner price/status updates. Its market socket subscription requires session-derived connection details and an event-room join; an unauthenticated guest socket received no subscribed events.
+- Therefore no honest code-only change can make the required exact team figures appear from the current guest source. The safe implementation remains fail-closed: no invented team split, no recurring poller, and no false Telegram market updates.
+- Reopen the source gate only when a Skyfair-approved public feed or provider payload is available that contains the actual traded ladder / matched-side data needed to calculate the operator's formulas. Validate a real cricket Match Odds payload before enabling anything.
+- Core tests verified successful in run `47515416398`. Telegram delivery was separately verified in run `47487612224`. These do not establish live market data.
