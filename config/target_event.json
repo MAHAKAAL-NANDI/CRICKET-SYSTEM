@@ -12,14 +12,15 @@
   },
   "data_access": {
     "india_api_ip_access": "RESTRICTED_BY_BETFAIR",
-    "delayed_key_market_total_matched": true,
+    "delayed_key_market_total_matched": null,
+    "delayed_key_market_total_matched_verification": "OFFICIAL_DOCUMENTATION_CONFLICTS_REQUIRES_REAL_RESPONSE_VALIDATION",
     "delayed_key_runner_total_matched": false,
-    "live_key_read_only_access": "RESTRICTED_NOT_APPROVED_FOR_GENERAL_READ_ONLY_USE",
+    "live_key_read_only_access": "NOT_PERMITTED_FOR_GENERAL_READ_ONLY_USE",
     "live_key_activation_fee_gbp": 499,
     "live_access_verified": false
   },
   "required_reporting": {
-    "market_total": "Report the single market-level total matched value only",
+    "market_total": "Report one market-level total matched figure only, after field validation",
     "team_a": "Not requested",
     "team_b": "Not requested",
     "back_lay_split": "Not requested; never infer"
@@ -33,8 +34,8 @@
       "equal_split_of_market_total"
     ]
   },
-  "api_contract_status": "MARKET_TOTAL_SUPPORTED_BY_DELAYED_KEY_BUT_INDIA_API_ACCESS_RESTRICTED",
+  "api_contract_status": "NO_BETFAIR_ADAPTER_OR_VALIDATED_MARKET_TOTAL_FIELD; INDIA_API_ACCESS_RESTRICTED",
   "polling_enabled": false,
   "telegram_market_updates_enabled": false,
-  "status": "WAITING_FOR_LAWFUL_BETFAIR_API_ACCESS"
+  "status": "BLOCKED_PENDING_LAWFUL_ACCESS_AND_FIELD_VALIDATION"
 }
