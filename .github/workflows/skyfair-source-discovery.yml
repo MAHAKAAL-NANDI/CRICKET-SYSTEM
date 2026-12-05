@@ -17,8 +17,8 @@ jobs:
     steps:
       - name: Inspect public Skyfair247 event pages and script bundles
         env:
-          EVENT_URL: https://skyfair247.live/event?type=4&id=36394714&market=1.266451025
-          FULL_MARKET_URL: https://www.faire247.live/d/dash/fullmarket/4/36394714/1.266451025
+          EVENT_URL: https://skyfair247.live/event?type=4&id=36395133&market=1.266438012
+          FULL_MARKET_URL: https://www.faire247.live/d/dash/fullmarket/4/36395133/1.266438012
         run: |
           python - <<'PY'
           import os, re, urllib.parse, urllib.request
@@ -112,6 +112,21 @@ jobs:
                           "field_names": sorted(item.keys()),
                           "runner_count": len(item.get("runners", [])) if isinstance(item.get("runners"), list) else None
                       }, ensure_ascii=True))
+                      runners = item.get("runners", [])
+                      if isinstance(runners, list):
+                          for runner_index, runner in enumerate(runners):
+                              if not isinstance(runner, dict):
+                                  continue
+                              print("RUNNER:", json.dumps({
+                                  "runner_index": runner_index,
+                                  "runnerName": runner.get("runnerName") or runner.get("name"),
+                                  "selectionId": runner.get("selectionId"),
+                                  "totalMatched": runner.get("totalMatched"),
+                                  "field_names": sorted(runner.keys()),
+                                  "tradedVolume_count": len(runner.get("ex", {}).get("tradedVolume", []))
+                                      if isinstance(runner.get("ex"), dict) and isinstance(runner.get("ex", {}).get("tradedVolume"), list)
+                                      else None
+                              }, ensure_ascii=True))
           except Exception as exc:
               print(f"event-data API probe failed ({type(exc).__name__}: {exc})")
 
