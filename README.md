@@ -11,17 +11,19 @@ Standalone cricket-only project. It does not call or modify the tennis alert rep
 - Required target: sample actual matched/traded money for each team every second, calculate each team's incremental matched money, and edit one Telegram message per match every five minutes.
 - Stop updates when the market is closed or settled.
 
-## Verified implementation
-- A GitHub Actions polling cycle can read the selected Skyfair market and update the configured Telegram message.
-- Telegram message IDs and last reports are persisted in the repository.
-- The workflow is scheduled every five minutes, but GitHub Actions scheduling is not an always-on or exact-time service.
+## Verified facts
 - The public Skyfair `/market-data` response repeats the same market-level `matched` value for both selections. It is not two team-level totals.
 - The public event-data endpoint exposes odds/status fields but no verified per-runner traded-volume field.
-- A fresh scan of the public full-market JavaScript confirmed the Market Depth panel hard-codes `Selection Volume` and `Last price` as `–`; its own source comment says the public feed supplies market total matched and best three Back/Lay prices with available amounts, but no selection volume, last traded price, price history, or traded amounts.
-- Skyfair's frontend requests a socket endpoint using an account ID and token. The unauthenticated configuration probe returned no socket endpoint.
+- The anonymous full-market page shows Selection Volume and Last price as unavailable.
+- The full-market socket configuration request requires account ID/token and returns no socket endpoint without them. No authentication bypass is used.
+- Telegram connectivity was tested, but that does not prove market-data reporting works.
 
-## Current status: BLOCKED
-The requested team-by-team matched-money calculation cannot be implemented accurately until Skyfair provides an authorized endpoint/feed exposing selection-level traded volume. The current workflow is not the requested continuous one-second sampler and five-minute reporting loop.
+## Current status: BLOCKED — NOT RUNNING
+- The old Abu Dhabi Knight Riders v Gulf Giants match (event `36395133`, market `1.266438012`) has been removed from the active selection list because the match ended. Historical state was retained.
+- The active match allowlist is currently empty.
+- The scheduled GitHub Actions workflow now skips its data-diagnostic, browser-install, polling, and state-write steps when no match is selected.
+- The current workflow used to run one snapshot per five-minute scheduled invocation. It was not a continuous one-second sampler and did not implement the required five-minute reporting loop.
+- The runner now fails closed unless Skyfair team-level volume, one-second sampling, and five-minute Telegram editing are all explicitly verified. It also refuses to send/edit if either team's actual volume is missing.
 
 Do not treat market total matched as either team's matched money. Do not divide the market total, infer team shares, or substitute Back/Lay available liquidity.
 
@@ -30,7 +32,7 @@ Do not treat market total matched as either team's matched money. Do not divide 
 2. A continuously running worker is deployed with permission to use that Skyfair route.
 3. One-second sampling, per-team deltas, five-minute same-message Telegram edits, and closed-market shutdown pass live integration tests.
 
-Until all three requirements are verified, this project must not be described as fully ready or active.
+Until all three requirements are verified, this project must not be described as ready or active.
 
 ## Separation and secrets
 All code and configuration remain in this repository, separate from `tennis-live-alerts`. Keep `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets; never paste tokens or session credentials into chat or commit them.
