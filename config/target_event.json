@@ -6,36 +6,33 @@
   "poll_interval_seconds": 300,
   "read_only": true,
   "reporting_mode": "single_market_total_matched",
-  "authentication": {
-    "required": ["BETFAIR_APP_KEY", "BETFAIR_SESSION_TOKEN"],
-    "credentials_configured": false
-  },
+  "required_environment": [
+    "BETFAIR_APP_KEY",
+    "BETFAIR_SESSION_TOKEN",
+    "BETFAIR_MARKET_ID",
+    "BETFAIR_EVENT_NAME",
+    "CRICKET_TELEGRAM_BOT_TOKEN",
+    "CRICKET_TELEGRAM_CHAT_ID"
+  ],
   "data_access": {
     "india_api_ip_access": "RESTRICTED_BY_BETFAIR",
     "delayed_key_market_total_matched": null,
-    "delayed_key_market_total_matched_verification": "OFFICIAL_DOCUMENTATION_CONFLICTS_REQUIRES_REAL_RESPONSE_VALIDATION",
-    "delayed_key_runner_total_matched": false,
-    "live_key_read_only_access": "NOT_PERMITTED_FOR_GENERAL_READ_ONLY_USE",
-    "live_key_activation_fee_gbp": 499,
-    "live_access_verified": false
-  },
-  "required_reporting": {
-    "market_total": "Report one market-level total matched figure only, after field validation",
-    "team_a": "Not requested",
-    "team_b": "Not requested",
-    "back_lay_split": "Not requested; never infer"
+    "delayed_key_market_total_matched_verification": "MUST_BE_CONFIRMED_FROM_A_PERMITTED_REAL_RESPONSE",
+    "live_key_read_only_access": "NOT_CONFIRMED",
+    "api_access_verified": false,
+    "market_total_field_verified": false
   },
   "volume_policy": {
+    "accepted_field": "MarketBook.totalMatched only",
     "never_use": [
-      "available_back_sizes",
-      "available_lay_sizes",
-      "estimated_matched_volume",
-      "runner_total_as_back_or_lay_split",
-      "equal_split_of_market_total"
+      "runner.totalMatched",
+      "available_to_back_sizes",
+      "available_to_lay_sizes",
+      "estimated_volume",
+      "inferred_or_split_volume"
     ]
   },
-  "api_contract_status": "NO_BETFAIR_ADAPTER_OR_VALIDATED_MARKET_TOTAL_FIELD; INDIA_API_ACCESS_RESTRICTED",
   "polling_enabled": false,
   "telegram_market_updates_enabled": false,
-  "status": "BLOCKED_PENDING_LAWFUL_ACCESS_AND_FIELD_VALIDATION"
+  "status": "CODE_READY_ACCESS_BLOCKED"
 }
