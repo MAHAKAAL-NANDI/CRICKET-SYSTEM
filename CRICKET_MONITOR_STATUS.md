@@ -13,7 +13,7 @@
 - The anonymous Skyfair full-market socket configuration requires account ID/token and returns no socket endpoint without them. No authentication bypass is used.
 - OddsPapi documentation describes `exchangeMeta` as exchange-specific metadata (for example liquidity and lay price), but does not document `exchangeMeta.tradedVolume` as a guaranteed field or specify its currency/semantics.
 - The revised manual OddsPapi diagnostic now searches up to five eligible cricket fixtures with Betfair Exchange odds, inspects cricket Match Odds/Match Winner markets, and reports the actual metadata keys. It does not modify the selected-match allowlist or assume a currency.
-- A successful schema probe would establish only that the field appeared in a sample response. Cumulative semantics, currency, update cadence, coverage, and live stability must still be verified before production use.
+- Latest repeated-sample run (GitHub Actions run `47693210205`, 2026-12-06 19:43 UTC) passed only the structural/non-decreasing check on the pregame fixture Auckland Aces v Wellington Firebirds: Match Winner market `271`, outcome `1` mapped to Auckland Aces at `9.57`, outcome `2` mapped to Wellington Firebirds at `0.0`, unchanged across three samples about five seconds apart. The run explicitly reported currency/unit `NOT_DOCUMENTED` and cumulative semantics `NOT_CONFIRMED_BY_PROVIDER`. This is not live-volume validation. The diagnostic has now been tightened to reject pregame fixtures and require an in-play fixture.
 
 ## Core implementation
 - The in-process monitor engine supports one-second source sampling, a separate five-minute Telegram edit interval, per-runner deltas, cadence compensation, and stop-on-close behaviour.
