@@ -81,13 +81,38 @@ jobs:
           for item in selected:
               a = str(item["team_a"]).strip()
               b = str(item["team_b"]).strip()
-              candidates = [
+              raw_candidates = [
                   f for f in fixtures
                   if {str(f.get("participant1Name", "")).casefold(),
                       str(f.get("participant2Name", "")).casefold()} == {a.casefold(), b.casefold()}
               ]
+
+              # OddsPapi may return the same fixture more than once. Collapse only
+              # repeated records with the same non-empty fixtureId; never choose
+              # arbitrarily between genuinely different fixture IDs.
+              candidates_by_id = {}
+              missing_id_candidates = []
+              for fixture in raw_candidates:
+                  fixture_id = fixture.get("fixtureId")
+                  if fixture_id in (None, ""):
+                      missing_id_candidates.append(fixture)
+                  else:
+                      candidates_by_id[str(fixture_id)] = fixture
+              candidates = list(candidates_by_id.values()) + missing_id_candidates
+
               if len(candidates) != 1:
-                  print(f"FIXTURE_MATCH={a} v {b}; exact_candidates={len(candidates)}")
+                  print(f"FIXTURE_MATCH={a} v {b}; raw_exact_candidates={len(raw_candidates)}; unique_fixture_candidates={len(candidates)}")
+                  print("FIXTURE_CANDIDATE_DIAGNOSTICS=" + json.dumps([
+                      {
+                          "fixture_id": f.get("fixtureId"),
+                          "participant1": f.get("participant1Name"),
+                          "participant2": f.get("participant2Name"),
+                          "status": f.get("statusName"),
+                          "start_time": f.get("startTime") or f.get("startDate") or f.get("date"),
+                          "has_odds": f.get("hasOdds"),
+                          "tournament": f.get("tournamentName"),
+                      } for f in raw_candidates
+                  ], ensure_ascii=True))
                   failures.append(f"fixture not uniquely resolved for {a} v {b}")
                   continue
 
