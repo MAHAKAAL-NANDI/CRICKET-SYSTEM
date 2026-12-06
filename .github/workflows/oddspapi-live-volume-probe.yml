@@ -62,6 +62,7 @@ jobs:
                   "fixture_id": f.get("fixtureId"),
                   "teams": f"{f.get('participant1Name')} v {f.get('participant2Name')}",
                   "status": f.get("statusName"),
+                  "status_id": f.get("statusId"),
                   "start_time": f.get("startTime"),
                   "has_odds": f.get("hasOdds"),
                   "tournament": f.get("tournamentName"),
