@@ -53,8 +53,23 @@ jobs:
                   with urllib.request.urlopen(request, timeout=30) as response:
                       return json.loads(response.read().decode("utf-8"))
               except urllib.error.HTTPError as exc:
-                  # Do not print exception text: it may contain the API-key URL.
-                  raise RuntimeError(f"OddsPapi HTTP {exc.code} for /{path}") from None
+                  # Capture structured provider details without logging the
+                  # request URL or API key. Keep only documented error fields.
+                  raw = exc.read(4096).decode("utf-8", errors="replace")
+                  try:
+                      payload = json.loads(raw)
+                      err = payload.get("error", {}) if isinstance(payload, dict) else {}
+                      safe_error = {
+                          k: str(err.get(k, ""))[:500]
+                          for k in ("code", "message", "details")
+                          if err.get(k) is not None
+                      } if isinstance(err, dict) else {}
+                  except (ValueError, TypeError):
+                      safe_error = {"body": raw[:500]}
+                  safe_text = json.dumps(safe_error, ensure_ascii=True).replace(key, "[REDACTED]")
+                  raise RuntimeError(
+                      f"OddsPapi HTTP {exc.code} for /{path}; provider_error={safe_text}"
+                  ) from None
               except urllib.error.URLError as exc:
                   raise RuntimeError(f"OddsPapi network error for /{path}: {type(exc.reason).__name__}") from None
 
