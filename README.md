@@ -14,7 +14,7 @@ Standalone cricket-only project. It does not call or modify any other monitoring
 - Skyfair Back/Lay available sizes are liquidity, not traded money.
 - The anonymous Skyfair full-market socket configuration requires account ID/token; no authentication bypass is used.
 - OddsPapi documents `exchangeMeta` as exchange metadata (including liquidity/lay-price examples), but does not guarantee a per-selection `tradedVolume` field or document its units/semantics.
-- The OddsPapi manual diagnostic searches for eligible cricket fixtures with Betfair Exchange odds, inspects Match Odds/Match Winner market metadata, and never changes the operator-selected match list.
+- The OddsPapi manual diagnostic discovers live cricket fixtures with the documented `statusId=1` filter first, then checks Betfair Exchange odds per fixture. Fixture discovery is deliberately independent of `hasOdds=true` so suspended in-play markets do not hide live matches. The diagnostic inspects Match Odds/Match Winner metadata and never changes the operator-selected match list.
 
 ## Current status: BLOCKED — NOT RUNNING
 - Current selected fixture: MI Emirates v Sharjah Warriors. The last probe found the upcoming fixture but `hasOdds=false`, so there was no Betfair Exchange market to inspect.
