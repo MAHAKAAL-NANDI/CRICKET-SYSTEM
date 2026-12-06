@@ -57,7 +57,7 @@ jobs:
           has_matches = isinstance(matches, list) and 0 < len(matches) <= 2
           ready = has_matches and all(checks)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"has_matches={'true' if ready else 'false'}\\n")
+              output.write(f"has_matches={'true' if ready else 'false'}\n")
           print(f"Configured matches: {len(matches) if isinstance(matches, list) else 'invalid'}")
           print(f"Selection valid: {has_matches}")
           print(f"All source/worker gates passed: {all(checks)}")
