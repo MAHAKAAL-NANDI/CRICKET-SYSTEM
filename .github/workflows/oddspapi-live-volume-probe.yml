@@ -1,0 +1,158 @@
+name: OddsPapi Betfair Exchange volume probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-runner-traded-volume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify OddsPapi per-selection traded volume
+        env:
+          ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import sys
+          import time
+          import urllib.parse
+          import urllib.request
+
+          key = os.environ.get("ODDSPAPI_API_KEY", "").strip()
+          if not key:
+              raise SystemExit("ODDSPAPI_API_KEY secret is missing or unavailable to this workflow.")
+
+          base = "https://api.oddspapi.io/v4"
+
+          def get(path, params):
+              query = dict(params)
+              query["apiKey"] = key
+              url = base + "/" + path + "?" + urllib.parse.urlencode(query)
+              request = urllib.request.Request(
+                  url,
+                  headers={"Accept": "application/json", "User-Agent": "CricketMarketMonitor/1.0"},
+              )
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.loads(response.read().decode("utf-8"))
+
+          selected = json.loads(open("config/selected_matches.json", encoding="utf-8").read()).get("matches", [])
+          if not selected:
+              raise SystemExit("No selected cricket matches are configured; probe stopped.")
+
+          today = dt.datetime.now(dt.timezone.utc).date()
+          fixtures = get("fixtures", {
+              "sportId": 27,
+              "from": today.isoformat(),
+              "to": (today + dt.timedelta(days=9)).isoformat(),
+              "bookmakers": "betfair-ex",
+          })
+          if not isinstance(fixtures, list):
+              raise SystemExit("Unexpected /fixtures response shape.")
+
+          time.sleep(1.1)
+          catalog = get("markets", {"language": "en"})
+          if not isinstance(catalog, list):
+              raise SystemExit("Unexpected /markets response shape.")
+
+          market_catalog = {str(m.get("marketId")): m for m in catalog if isinstance(m, dict)}
+          match_markets = [
+              (mid, m) for mid, m in market_catalog.items()
+              if int(m.get("sportId", -1)) == 27
+              and ("match odds" in str(m.get("marketName", "")).casefold()
+                   or "match winner" in str(m.get("marketName", "")).casefold())
+          ]
+          print("CRICKET_MATCH_MARKET_CATALOG=" + json.dumps([
+              {"market_id": mid, "market_name": m.get("marketName"),
+               "outcomes": m.get("outcomes", [])}
+              for mid, m in match_markets
+          ], ensure_ascii=True))
+
+          failures = []
+          for item in selected:
+              a = str(item["team_a"]).strip()
+              b = str(item["team_b"]).strip()
+              candidates = [
+                  f for f in fixtures
+                  if {str(f.get("participant1Name", "")).casefold(),
+                      str(f.get("participant2Name", "")).casefold()} == {a.casefold(), b.casefold()}
+              ]
+              if len(candidates) != 1:
+                  print(f"FIXTURE_MATCH={a} v {b}; exact_candidates={len(candidates)}")
+                  failures.append(f"fixture not uniquely resolved for {a} v {b}")
+                  continue
+
+              fixture = candidates[0]
+              print("FIXTURE_RESOLVED=" + json.dumps({
+                  "fixture_id": fixture.get("fixtureId"),
+                  "participant1": fixture.get("participant1Name"),
+                  "participant2": fixture.get("participant2Name"),
+                  "status": fixture.get("statusName"),
+                  "has_odds": fixture.get("hasOdds"),
+                  "tournament": fixture.get("tournamentName"),
+              }, ensure_ascii=True))
+
+              time.sleep(1.1)
+              odds = get("odds", {
+                  "fixtureId": fixture["fixtureId"],
+                  "bookmakers": "betfair-ex",
+                  "verbosity": 3,
+              })
+              books = odds.get("bookmakerOdds", {}) if isinstance(odds, dict) else {}
+              exchange = books.get("betfair-ex", {})
+              if not exchange:
+                  print("BETFAIR_EX_PRESENT=false")
+                  failures.append(f"Betfair Exchange odds absent for {a} v {b}")
+                  continue
+
+              found = 0
+              for market_id, market in exchange.get("markets", {}).items():
+                  meta_market = market_catalog.get(str(market_id), {})
+                  market_name = str(meta_market.get("marketName", ""))
+                  if int(meta_market.get("sportId", -1)) != 27:
+                      continue
+                  if "match odds" not in market_name.casefold() and "match winner" not in market_name.casefold():
+                      continue
+                  outcomes_catalog = {
+                      str(o.get("outcomeId")): o.get("outcomeName")
+                      for o in meta_market.get("outcomes", []) if isinstance(o, dict)
+                  }
+                  for outcome_id, outcome in market.get("outcomes", {}).items():
+                      outcome_name = outcomes_catalog.get(str(outcome_id), f"outcome:{outcome_id}")
+                      for player_id, player in outcome.get("players", {}).items():
+                          exchange_meta = player.get("exchangeMeta") or {}
+                          traded = exchange_meta.get("tradedVolume")
+                          print("RUNNER_VOLUME=" + json.dumps({
+                              "match": f"{a} v {b}",
+                              "market_id": str(market_id),
+                              "market_name": market_name,
+                              "selection": outcome_name,
+                              "player_id": str(player_id),
+                              "traded_volume_eur": traded,
+                              "traded_volume_type": type(traded).__name__,
+                              "active": player.get("active"),
+                              "exchange_meta_fields": sorted(exchange_meta.keys()) if isinstance(exchange_meta, dict) else [],
+                          }, ensure_ascii=True))
+                          if isinstance(traded, (int, float)) and traded >= 0:
+                              found += 1
+              if found < 2:
+                  failures.append(f"fewer than two runner tradedVolume values found for {a} v {b}")
+              else:
+                  print(f"PER_SELECTION_TRADED_VOLUME=PASS; match={a} v {b}; runner_values={found}")
+
+          if failures:
+              print("PROBE_RESULT=BLOCKED")
+              for failure in failures:
+                  print("BLOCK_REASON=" + failure)
+              sys.exit(1)
+          print("PROBE_RESULT=PASS — API returned at least two per-selection tradedVolume values for every selected match.")
+          PY
