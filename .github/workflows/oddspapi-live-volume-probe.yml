@@ -120,20 +120,24 @@ jobs:
           # Catalog is global. Use its IDs and names to identify cricket
           # Match Odds/Match Winner markets; do not guess market IDs.
           time.sleep(2.1)
-          catalog = get("markets", {"language": "en"})
+          catalog = get("markets", {"language": "en", "sportId": 27})
           if not isinstance(catalog, list):
               raise SystemExit("Unexpected /markets response shape; expected a JSON array.")
+          # OddsPapi's catalogue may omit sportId on individual rows when the
+          # endpoint is already filtered by sportId. Identify two-runner,
+          # non-player-prop markets from the returned cricket catalogue.
           match_markets = {
               str(m.get("marketId")): m for m in catalog
               if isinstance(m, dict)
-              and str(m.get("sportId")) == "27"
-              and (
-                  "match odds" in norm(m.get("marketName"))
-                  or "match winner" in norm(m.get("marketName"))
-              )
+              and str(m.get("marketId", "")).strip()
+              and m.get("marketLength") == 2
+              and m.get("playerProp") is not True
+              and isinstance(m.get("outcomes"), list)
+              and len(m.get("outcomes")) == 2
           }
-          print("CRICKET_MATCH_MARKET_CATALOG=" + json.dumps([
+          print("CRICKET_TWO_OUTCOME_MARKET_CATALOG=" + json.dumps([
               {"market_id": mid, "market_name": m.get("marketName"),
+               "market_length": m.get("marketLength"),
                "outcomes": m.get("outcomes", [])}
               for mid, m in match_markets.items()
           ], ensure_ascii=True))
@@ -144,7 +148,7 @@ jobs:
               sys.exit(1)
           if not match_markets:
               print("PROBE_RESULT=NO_MATCH_ODDS_MARKET_IN_CATALOG")
-              print("BLOCK_REASON=No cricket Match Odds/Match Winner market was found in /markets.")
+              print("BLOCK_REASON=No two-outcome non-player-prop cricket market was found in the sport-filtered /markets catalogue.")
               sys.exit(1)
 
           passed_fixture = None
