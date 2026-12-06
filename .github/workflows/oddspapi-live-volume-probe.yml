@@ -151,10 +151,28 @@ jobs:
               print("BLOCK_REASON=No two-outcome non-player-prop cricket market was found in the sport-filtered /markets catalogue.")
               sys.exit(1)
 
+          # Validate one genuine two-runner Match Odds market over repeated
+          # snapshots. A catalogue entry must explicitly identify a match-winner
+          # market; unrelated two-outcome props are never accepted.
+          match_odds = {
+              mid: meta for mid, meta in match_markets.items()
+              if norm(meta.get("marketName")) in {
+                  "winner (incl. super over)", "match winner", "match odds"
+              }
+              and {norm(o.get("outcomeName")) for o in meta.get("outcomes", []) if isinstance(o, dict)} == {"1", "2"}
+          }
+          print("MATCH_ODDS_MARKETS=" + json.dumps([
+              {"market_id": mid, "market_name": m.get("marketName"),
+               "outcomes": m.get("outcomes", [])}
+              for mid, m in match_odds.items()
+          ], ensure_ascii=True))
+          if not match_odds:
+              print("PROBE_RESULT=NO_EXACT_MATCH_ODDS_MARKET")
+              print("BLOCK_REASON=No explicitly named two-runner Match Odds/Match Winner catalogue entry was found.")
+              sys.exit(1)
+
           passed_fixture = None
-          inspected = 0
           for fixture in eligible[:MAX_FIXTURES_TO_PROBE]:
-              inspected += 1
               time.sleep(0.6)
               odds = get("odds", {
                   "fixtureId": fixture["fixtureId"],
@@ -165,66 +183,88 @@ jobs:
               exchange = books.get(BOOKMAKER, {}) if isinstance(books, dict) else {}
               markets = exchange.get("markets", {}) if isinstance(exchange, dict) else {}
               if not isinstance(markets, dict):
-                  markets = {}
-              runner_rows = []
+                  continue
+              candidates = []
               for market_id, market in markets.items():
-                  meta_market = match_markets.get(str(market_id))
-                  if not meta_market or not isinstance(market, dict):
+                  if str(market_id) not in match_odds or not isinstance(market, dict):
                       continue
-                  outcome_catalog = {
-                      str(o.get("outcomeId")): o.get("outcomeName")
-                      for o in meta_market.get("outcomes", [])
-                      if isinstance(o, dict)
+                  meta_market = match_odds[str(market_id)]
+                  outcome_names = {
+                      str(o.get("outcomeId")): norm(o.get("outcomeName"))
+                      for o in meta_market.get("outcomes", []) if isinstance(o, dict)
                   }
-                  outcomes = market.get("outcomes", {})
-                  if not isinstance(outcomes, dict):
-                      continue
-                  for outcome_id, outcome in outcomes.items():
+                  outcome_values = market.get("outcomes", {})
+                  values = {}
+                  for outcome_id, outcome in outcome_values.items() if isinstance(outcome_values, dict) else []:
                       players = outcome.get("players", {}) if isinstance(outcome, dict) else {}
-                      if not isinstance(players, dict):
-                          continue
-                      for player_id, player in players.items():
-                          if not isinstance(player, dict):
-                              continue
-                          meta = player.get("exchangeMeta")
-                          meta = meta if isinstance(meta, dict) else {}
-                          traded = meta.get("tradedVolume")
-                          runner_rows.append({
-                              "selection": outcome_catalog.get(str(outcome_id), f"outcome:{outcome_id}"),
-                              "player_id": str(player_id),
-                              "player_name": player.get("playerName"),
-                              "exchange_meta_fields": sorted(meta.keys()),
-                              "traded_volume_present": isinstance(traded, (int, float)) and not isinstance(traded, bool),
-                              "traded_volume_value": traded if isinstance(traded, (int, float)) and not isinstance(traded, bool) else None,
-                              "active": player.get("active"),
-                          })
-              fixture_info = fixture_summary(fixture)
-              print("EXCHANGE_MARKET_PROBE=" + json.dumps({
-                  **fixture_info,
-                  "betfair_exchange_present": bool(exchange),
-                  "match_odds_markets_found": sum(
-                      1 for mid in markets if str(mid) in match_markets
-                  ),
-                  "runner_metadata": runner_rows,
-              }, ensure_ascii=True))
-              distinct_selections = {
-                  row["selection"] for row in runner_rows
-                  if row["traded_volume_present"]
-              }
-              if len(distinct_selections) >= 2:
-                  passed_fixture = fixture_info
-                  print("PER_SELECTION_TRADED_VOLUME_SCHEMA=FOUND")
+                      player = players.get("0") if isinstance(players, dict) else None
+                      meta = player.get("exchangeMeta") if isinstance(player, dict) else None
+                      traded = meta.get("tradedVolume") if isinstance(meta, dict) else None
+                      name = outcome_names.get(str(outcome_id))
+                      if name in {"1", "2"} and isinstance(traded, (int, float)) and not isinstance(traded, bool):
+                          values[name] = float(traded)
+                  if set(values) == {"1", "2"}:
+                      candidates.append((str(market_id), values, meta_market.get("marketName")))
+              if candidates:
+                  passed_fixture = (fixture, candidates[0])
                   break
 
-          print(f"FIXTURES_INSPECTED={inspected}")
-          if passed_fixture:
-              print("PROBE_RESULT=SCHEMA_PRESENT")
-              print("VERIFIED_PROBE_FIXTURE=" + json.dumps(passed_fixture, ensure_ascii=True))
-              print("IMPORTANT=Field presence is detected only; currency, cumulative semantics, update cadence, and production suitability still require validation.")
-              sys.exit(0)
+          if not passed_fixture:
+              print("PROBE_RESULT=NO_PER_RUNNER_MATCH_ODDS_VOLUME")
+              print("BLOCK_REASON=No inspected fixture exposed numeric tradedVolume for both outcomes of one exact Match Odds market.")
+              sys.exit(1)
 
-          print("PROBE_RESULT=TRADED_VOLUME_NOT_EXPOSED")
-          print("BLOCK_REASON=No inspected cricket Betfair Exchange Match Odds fixture exposed numeric exchangeMeta.tradedVolume for two distinct selections.")
-          print("IMPORTANT=OddsPapi documentation describes exchangeMeta as exchange metadata but does not document tradedVolume as a guaranteed field. No currency or unit is assumed.")
-          sys.exit(1)
+          fixture, (market_id, previous_values, market_name) = passed_fixture
+          samples = [{"sample": 1, "observed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                      "traded_volume": previous_values}]
+          monotonic = True
+          for sample_no in (2, 3):
+              time.sleep(5.1)
+              odds = get("odds", {
+                  "fixtureId": fixture["fixtureId"],
+                  "bookmakers": BOOKMAKER,
+                  "verbosity": 3,
+              })
+              books = odds.get("bookmakerOdds", {}) if isinstance(odds, dict) else {}
+              exchange = books.get(BOOKMAKER, {}) if isinstance(books, dict) else {}
+              market = exchange.get("markets", {}).get(market_id, {}) if isinstance(exchange, dict) else {}
+              outcomes = market.get("outcomes", {}) if isinstance(market, dict) else {}
+              catalog = {
+                  str(o.get("outcomeId")): norm(o.get("outcomeName"))
+                  for o in match_odds[market_id].get("outcomes", []) if isinstance(o, dict)
+              }
+              current = {}
+              for outcome_id, outcome in outcomes.items() if isinstance(outcomes, dict) else []:
+                  name = catalog.get(str(outcome_id))
+                  players = outcome.get("players", {}) if isinstance(outcome, dict) else {}
+                  player = players.get("0") if isinstance(players, dict) else None
+                  meta = player.get("exchangeMeta") if isinstance(player, dict) else None
+                  traded = meta.get("tradedVolume") if isinstance(meta, dict) else None
+                  if name in {"1", "2"} and isinstance(traded, (int, float)) and not isinstance(traded, bool):
+                      current[name] = float(traded)
+              if set(current) != {"1", "2"}:
+                  monotonic = False
+              elif any(current[k] < previous_values[k] for k in ("1", "2")):
+                  monotonic = False
+              samples.append({"sample": sample_no, "observed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                              "traded_volume": current})
+              if set(current) == {"1", "2"}:
+                  previous_values = current
+
+          print("REPEATED_SAMPLE_VALIDATION=" + json.dumps({
+              "fixture": fixture_summary(fixture),
+              "market_id": market_id,
+              "market_name": market_name,
+              "outcome_mapping": {"1": fixture.get("participant1Name"), "2": fixture.get("participant2Name")},
+              "samples": samples,
+              "non_decreasing_across_samples": monotonic,
+              "currency_or_unit": "NOT_DOCUMENTED",
+              "cumulative_semantics": "NOT_CONFIRMED_BY_PROVIDER",
+          }, ensure_ascii=True))
+          if not monotonic:
+              print("PROBE_RESULT=REPEATED_SAMPLE_VALIDATION_FAILED")
+              sys.exit(1)
+          print("PROBE_RESULT=REPEATED_SAMPLES_NON_DECREASING")
+          print("IMPORTANT=This verifies repeated numeric per-outcome fields and non-decreasing values only. It does not prove currency, monetary units, cumulative semantics, one-second update cadence, or selected-fixture coverage.")
+
           PY
