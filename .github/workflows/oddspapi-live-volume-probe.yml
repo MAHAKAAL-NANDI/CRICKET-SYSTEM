@@ -36,6 +36,10 @@ jobs:
           BASE = "https://api.oddspapi.io/v4"
           BOOKMAKER = "betfair-ex"
           MAX_FIXTURES_TO_PROBE = 5
+          # Do not send a restricted bookmaker slug in the request. OddsPapi
+          # returns HTTP 403 when a key lacks access to any requested slug.
+          # Request the fixture board, then safely inspect whether betfair-ex
+          # is present in bookmakerOdds.
 
           def get(path, params):
               query = dict(params)
@@ -181,7 +185,6 @@ jobs:
               time.sleep(0.6)
               odds = get("odds", {
                   "fixtureId": fixture["fixtureId"],
-                  "bookmakers": BOOKMAKER,
                   "verbosity": 3,
               })
               books = odds.get("bookmakerOdds", {}) if isinstance(odds, dict) else {}
@@ -227,7 +230,6 @@ jobs:
               time.sleep(5.1)
               odds = get("odds", {
                   "fixtureId": fixture["fixtureId"],
-                  "bookmakers": BOOKMAKER,
                   "verbosity": 3,
               })
               books = odds.get("bookmakerOdds", {}) if isinstance(odds, dict) else {}
