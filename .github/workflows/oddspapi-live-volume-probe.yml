@@ -87,12 +87,18 @@ jobs:
                       str(f.get("participant2Name", "")).casefold()} == {a.casefold(), b.casefold()}
               ]
 
-              # OddsPapi may return the same fixture more than once. Collapse only
-              # repeated records with the same non-empty fixtureId; never choose
-              # arbitrarily between genuinely different fixture IDs.
+              # Exclude terminal historical records. The API can return a
+              # finished fixture and a later rematch for the same teams.
+              terminal_statuses = {"finished", "ended", "settled", "cancelled", "canceled", "abandoned"}
+              eligible_candidates = [
+                  f for f in raw_candidates
+                  if str(f.get("statusName", "")).strip().casefold() not in terminal_statuses
+              ]
+
+              # Collapse repeated API rows only when they share a fixtureId.
               candidates_by_id = {}
               missing_id_candidates = []
-              for fixture in raw_candidates:
+              for fixture in eligible_candidates:
                   fixture_id = fixture.get("fixtureId")
                   if fixture_id in (None, ""):
                       missing_id_candidates.append(fixture)
@@ -101,7 +107,7 @@ jobs:
               candidates = list(candidates_by_id.values()) + missing_id_candidates
 
               if len(candidates) != 1:
-                  print(f"FIXTURE_MATCH={a} v {b}; raw_exact_candidates={len(raw_candidates)}; unique_fixture_candidates={len(candidates)}")
+                  print(f"FIXTURE_MATCH={a} v {b}; raw_exact_candidates={len(raw_candidates)}; eligible_nonterminal_candidates={len(eligible_candidates)}; unique_fixture_candidates={len(candidates)}")
                   print("FIXTURE_CANDIDATE_DIAGNOSTICS=" + json.dumps([
                       {
                           "fixture_id": f.get("fixtureId"),
