@@ -89,14 +89,9 @@ jobs:
               if isinstance(f, dict)
               and str(f.get("fixtureId", "")).strip()
               and f.get("hasOdds") is True
-              and norm(f.get("statusName")) not in {
-                  "ended", "finished", "settled", "cancelled", "canceled", "abandoned"
-              }
+              and norm(f.get("statusName")) in {"in-play", "live", "inplay"}
           ]
-          eligible.sort(key=lambda f: (
-              0 if norm(f.get("statusName")) in {"in-play", "live"} else 1,
-              str(f.get("startTime") or ""),
-          ))
+          eligible.sort(key=lambda f: str(f.get("startTime") or ""))
           print(f"CRICKET_FIXTURES_RETURNED={len(fixtures)}")
           print(f"CRICKET_FIXTURES_WITH_BETFAIR_EX_ODDS={len(eligible)}")
           print("ELIGIBLE_FIXTURES=" + json.dumps(
@@ -143,8 +138,8 @@ jobs:
           ], ensure_ascii=True))
 
           if not eligible:
-              print("PROBE_RESULT=NO_ELIGIBLE_FIXTURE")
-              print("BLOCK_REASON=OddsPapi returned no cricket fixtures with Betfair Exchange odds in the requested date window.")
+              print("PROBE_RESULT=NO_LIVE_FIXTURE")
+              print("BLOCK_REASON=No live/in-play cricket fixture with Betfair Exchange odds was available. Pregame samples are not accepted as live-volume validation.")
               sys.exit(1)
           if not match_markets:
               print("PROBE_RESULT=NO_MATCH_ODDS_MARKET_IN_CATALOG")
