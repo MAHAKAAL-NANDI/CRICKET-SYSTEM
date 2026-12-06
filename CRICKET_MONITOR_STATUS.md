@@ -2,33 +2,36 @@
 
 **Status: BLOCKED — not running.**
 
-## Source findings
-- Source remains Skyfair247 only.
-- Public `/market-data` repeats the same market-level matched value on both selection records.
-- Public event data has odds/status metadata but no verified per-runner traded-volume field.
-- Anonymous full-market socket configuration returned no socket endpoint; it requires account ID/token.
-- No account/session credential is requested or bypassed.
+## Current selection
+- `config/selected_matches.json` currently contains MI Emirates v Sharjah Warriors (Skyfair event `36399289`, market `1.266474344`).
+- The OddsPapi diagnostic previously resolved the corresponding upcoming fixture but received `hasOdds: false` and no Betfair Exchange odds.
+- The selection file is not changed by the diagnostic. A probe of a different fixture is diagnostic only and must never auto-add that fixture to the operator allowlist.
 
-## Selected match
-- Abu Dhabi Knight Riders v Gulf Giants (event `36395133`, market `1.266438012`) was removed from `config/selected_matches.json` after the user confirmed the match ended.
-- Historical state is retained and marked `disabled`; the old match cannot silently restart if it is accidentally reselected.
-- Current active selection list is empty.
+## Data-source findings
+- Skyfair247 public `/market-data` repeats the same market-level matched value on both selections. It does not provide verified per-runner traded volume.
+- Skyfair Back/Lay ladder sizes are available liquidity, not completed trades.
+- The anonymous Skyfair full-market socket configuration requires account ID/token and returns no socket endpoint without them. No authentication bypass is used.
+- OddsPapi documentation describes `exchangeMeta` as exchange-specific metadata (for example liquidity and lay price), but does not document `exchangeMeta.tradedVolume` as a guaranteed field or specify its currency/semantics.
+- The revised manual OddsPapi diagnostic now searches up to five eligible cricket fixtures with Betfair Exchange odds, inspects cricket Match Odds/Match Winner markets, and reports the actual metadata keys. It does not modify the selected-match allowlist or assume a currency.
+- A successful schema probe would establish only that the field appeared in a sample response. Cumulative semantics, currency, update cadence, coverage, and live stability must still be verified before production use.
 
 ## Core implementation
-- The in-process monitor engine now supports one-second sampling, a separate five-minute Telegram edit interval, per-runner deltas, stable sampling cadence despite fetch latency, and stop-on-close behaviour.
-- The report formatter uses only each runner's own cumulative matched field; it keeps market-wide total separate.
-- It fails closed when either runner volume is missing.
-- Latest automated test run for the sampler changes is pending; no successful live integration test has been completed.
+- The in-process monitor engine supports one-second source sampling, a separate five-minute Telegram edit interval, per-runner deltas, cadence compensation, and stop-on-close behaviour.
+- The runner fails closed unless both selected teams have separate verified cumulative traded-volume values.
+- The public Skyfair adapter currently has no accepted runner-volume field, so the production runner cannot pass its volume gate.
+- No OddsPapi production adapter is integrated yet.
 
 ## Deployment and safety
-- The old GitHub Actions workflow ran one snapshot per five-minute schedule; it was not a continuous one-second sampler.
-- The scheduled workflow skips diagnostics, browser setup, polling and state persistence when the active selection list is empty.
-- The live runner requires explicit verification of team-level traded volume, continuous one-second sampling, and five-minute same-message Telegram editing.
-- No bet-placement routes are used.
+- The existing scheduled GitHub Actions workflow is a five-minute one-snapshot job, not a continuously running one-second worker.
+- No continuously running worker is deployed.
+- No live integration test has verified per-team traded volume, one-second sampling, five-minute Telegram editing, and shutdown on market close.
+- No bet-placement routes are used; the project remains read-only.
 
-## Remaining activation requirements
-1. Skyfair supplies an authorized read-only per-selection traded-volume feed.
-2. A suitable continuously running worker is deployed.
-3. Live tests verify one-second sampling, per-team deltas, five-minute Telegram edits, and shutdown on market close.
+## Activation requirements
+1. Verify an authorized source response with a distinct cumulative traded amount for each of the two Match Odds selections.
+2. Confirm currency/unit, cumulative semantics, timestamps, and update cadence from documentation and repeated live samples.
+3. Implement and test a production adapter using only those verified fields.
+4. Deploy a continuously running worker with persistent per-match state and safe restart behaviour.
+5. Pass live tests for one-second sampling, per-team deltas, one five-minute Telegram edit loop per match, and stop-on-close.
 
-No live market monitor is currently running.
+Until all requirements pass, the monitor must remain disabled and must not be described as active or ready.
