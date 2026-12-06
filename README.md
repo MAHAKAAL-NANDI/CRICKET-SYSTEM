@@ -37,3 +37,6 @@ Until all requirements pass, this project must remain disabled and must not be d
 
 ## Secrets
 Keep `ODDSPAPI_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets. Never paste credentials into chat, logs, or committed files.
+
+
+- The previous diagnostic run found live fixtures, but the `/odds` request failed with HTTP 403 because the request explicitly supplied `bookmakers=betfair-ex`. OddsPapi documents that a restricted bookmaker slug can cause the entire request to be rejected. The probe now requests the fixture odds without a bookmaker filter and checks the returned `bookmakerOdds` map for `betfair-ex`; this avoids failing the whole request before determining whether the key has access to that exchange.
