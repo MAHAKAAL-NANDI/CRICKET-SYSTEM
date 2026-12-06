@@ -36,3 +36,6 @@
 5. Pass live tests for one-second sampling, per-team deltas, one five-minute Telegram edit loop per match, and stop-on-close.
 
 Until all requirements pass, the monitor must remain disabled and must not be described as active or ready.
+
+
+- The previous diagnostic run found live fixtures, but the `/odds` request failed with HTTP 403 because the request explicitly supplied `bookmakers=betfair-ex`. OddsPapi documents that a restricted bookmaker slug can cause the entire request to be rejected. The probe now requests the fixture odds without a bookmaker filter and checks the returned `bookmakerOdds` map for `betfair-ex`; this avoids failing the whole request before determining whether the key has access to that exchange.
