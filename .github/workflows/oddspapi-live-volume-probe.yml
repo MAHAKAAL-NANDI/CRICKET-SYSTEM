@@ -73,29 +73,38 @@ jobs:
               raise SystemExit("config/selected_matches.json has an invalid matches value.")
 
           now = dt.datetime.now(dt.timezone.utc)
-          today = now.date()
+          # Discover live cricket fixtures independently of bookmaker odds.
+          # In-play exchange markets can be suspended, making hasOdds=false;
+          # using hasOdds=true + bookmakers here can hide the live fixture
+          # before /odds gets a chance to inspect its exchange board.
+          # Keep the window below the documented 48-hour limit for a
+          # sportId + from/to query.
           fixtures = get("fixtures", {
               "sportId": 27,
-              "from": today.isoformat(),
-              "to": (today + dt.timedelta(days=9)).isoformat(),
-              "hasOdds": "true",
-              "bookmakers": BOOKMAKER,
+              "from": (now - dt.timedelta(hours=23)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "to": (now + dt.timedelta(hours=23)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "statusId": 1,
           })
           if not isinstance(fixtures, list):
               raise SystemExit("Unexpected /fixtures response shape; expected a JSON array.")
+
+          def is_live(f):
+              status_id = str(f.get("statusId", "")).strip()
+              status_name = norm(f.get("statusName"))
+              return status_id == "1" or status_name in {"in-play", "live", "inplay"}
 
           eligible = [
               f for f in fixtures
               if isinstance(f, dict)
               and str(f.get("fixtureId", "")).strip()
-              and f.get("hasOdds") is True
-              and norm(f.get("statusName")) in {"in-play", "live", "inplay"}
+              and is_live(f)
           ]
           eligible.sort(key=lambda f: str(f.get("startTime") or ""))
           print(f"CRICKET_FIXTURES_RETURNED={len(fixtures)}")
-          print(f"CRICKET_FIXTURES_WITH_BETFAIR_EX_ODDS={len(eligible)}")
-          print("ELIGIBLE_FIXTURES=" + json.dumps(
-              [fixture_summary(f) for f in eligible[:20]], ensure_ascii=True
+          print(f"CRICKET_LIVE_FIXTURES_STATUS_ID_1={len(eligible)}")
+          print(f"CRICKET_LIVE_FIXTURES_HAS_ODDS_TRUE={sum(f.get('hasOdds') is True for f in eligible)}")
+          print("LIVE_FIXTURES=" + json.dumps(
+              [fixture_summary(f) for f in eligible[:30]], ensure_ascii=True
           ))
 
           # Report selected fixture status independently. Never replace or alter
