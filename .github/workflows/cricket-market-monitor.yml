@@ -35,19 +35,35 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check pytest
           python -m pytest -q
-      - name: Check operator-selected match list
+      - name: Check selection and production verification gates
         id: selection
         run: |
           python - <<'PY'
           import json
           import os
           from pathlib import Path
-          config = json.loads(Path("config/selected_matches.json").read_text())
-          matches = config.get("matches", [])
-          active = isinstance(matches, list) and 0 < len(matches) <= 2
+
+          selection = json.loads(Path("config/selected_matches.json").read_text())
+          target = json.loads(Path("config/target_event.json").read_text())
+          matches = selection.get("matches", [])
+          verification = target.get("source_verification", {})
+          checks = (
+              verification.get("team_level_traded_volume_verified") is True,
+              verification.get("continuous_one_second_sampling_verified") is True,
+              verification.get("telegram_five_minute_edit_loop_verified") is True,
+              verification.get("live_polling_enabled") is True,
+              target.get("reporting_mode") == "team_level_traded_volume",
+          )
+          has_matches = isinstance(matches, list) and 0 < len(matches) <= 2
+          ready = has_matches and all(checks)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"has_matches={'true' if active else 'false'}\n")
-          print(f"Selected matches: {len(matches) if isinstance(matches, list) else 'invalid'}; active={active}")
+              output.write(f"has_matches={'true' if ready else 'false'}\\n")
+          print(f"Configured matches: {len(matches) if isinstance(matches, list) else 'invalid'}")
+          print(f"Selection valid: {has_matches}")
+          print(f"All source/worker gates passed: {all(checks)}")
+          print(f"Production polling enabled: {ready}")
+          if not ready:
+              print("MONITOR_SKIPPED=production prerequisites are not all verified; no market polling or Telegram update will run.")
           PY
         shell: bash
       - name: Diagnose Skyfair public runner matched-volume fields
