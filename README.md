@@ -1,56 +1,39 @@
 # Cricket Market Monitor
 
-Standalone cricket-only project. It does not call or modify the tennis alert repository.
+Standalone cricket-only project. It does not call or modify any other monitoring repository.
 
 ## Required behaviour
-- Source: Skyfair247 only. No fallback to Betfair, Bet Angel, or another provider.
-- Only operator-selected cricket matches are monitored; no automatic feed selection.
-- Maximum two selected matches per day.
-- Match Odds market only.
-- Read-only; no bet placement.
-- Required target: sample actual matched/traded money for each team every second, calculate each team's incremental matched money, and edit one Telegram message per match every five minutes.
-- Stop updates when the market is closed or settled.
+- Operator-selected cricket Match Odds markets only; maximum two matches per day.
+- Read-only. No bet placement or order management.
+- Track actual cumulative traded/matched money separately for each team.
+- Sample every second, calculate each team's increment, and edit one Telegram message per match every five minutes.
+- Stop updates when the market is confirmed closed or settled.
 
-## Verified facts
-- The public Skyfair `/market-data` response repeats the same market-level `matched` value for both selections. It is not two team-level totals.
-- The public event-data endpoint exposes odds/status fields but no verified per-runner traded-volume field.
-- The anonymous full-market page shows Selection Volume and Last price as unavailable.
-- The full-market socket configuration request requires account ID/token and returns no socket endpoint without them. No authentication bypass is used.
-- Telegram connectivity was tested, but that does not prove market-data reporting works.
-
-## Core code now prepared
-- The in-process monitor engine now separates one-second source sampling from five-minute Telegram reporting.
-- It compensates for fetch latency to maintain a one-second sampling cadence, calculates runner-level increases from the previous report baseline, edits the same Telegram message, and stops on CLOSED/SETTLED.
-- It refuses to send any report unless both selected runners have actual cumulative matched-volume fields.
-- The report formatter displays each team's own cumulative volume and delta; market total remains a separate field.
-- Automated test runs for the latest sampler changes are pending. This core engine is not yet connected to a continuously running deployment.
+## Verified source findings
+- Skyfair247 public `/market-data` repeats the same market-level matched value on both selection records. It is not two team-level totals.
+- Skyfair Back/Lay available sizes are liquidity, not traded money.
+- The anonymous Skyfair full-market socket configuration requires account ID/token; no authentication bypass is used.
+- OddsPapi documents `exchangeMeta` as exchange metadata (including liquidity/lay-price examples), but does not guarantee a per-selection `tradedVolume` field or document its units/semantics.
+- The OddsPapi manual diagnostic searches for eligible cricket fixtures with Betfair Exchange odds, inspects Match Odds/Match Winner market metadata, and never changes the operator-selected match list.
 
 ## Current status: BLOCKED — NOT RUNNING
-- The old Abu Dhabi Knight Riders v Gulf Giants match (event `36395133`, market `1.266438012`) has been removed from the active selection list because the match ended. Historical state was retained and marked disabled.
-- The active match allowlist is currently empty.
-- The scheduled GitHub Actions workflow skips diagnostics, browser setup, polling, and state writes when no match is selected.
-- GitHub Actions currently has a five-minute schedule and performs one snapshot per run; it is not the required continuously running one-second worker.
-- The runner fails closed unless Skyfair team-level volume, one-second sampling, and five-minute Telegram editing are all explicitly verified.
+- Current selected fixture: MI Emirates v Sharjah Warriors. The last probe found the upcoming fixture but `hasOdds=false`, so there was no Betfair Exchange market to inspect.
+- The revised probe can inspect other eligible fixtures for schema discovery. A different fixture found by the probe is diagnostic only; it is not automatically monitored.
+- No OddsPapi production adapter is integrated.
+- The current Skyfair adapter cannot supply the required separate per-team traded volume.
+- The scheduled GitHub Actions job is not a continuous one-second worker.
+- No live integration test has proven the complete data-to-Telegram behaviour.
 
 Do not treat market total matched as either team's matched money. Do not divide the market total, infer team shares, or substitute Back/Lay available liquidity.
 
 ## Activation requirements
-1. Skyfair confirms an authorized read-only API/socket route and schema for each selection's traded volume.
-2. A continuously running worker is deployed with permission to use that Skyfair route.
-3. One-second sampling, per-team deltas, five-minute same-message Telegram edits, and closed-market shutdown pass live integration tests.
+1. Verify distinct cumulative traded/matched values for both selections from an authorized source.
+2. Verify units, currency, cumulative semantics, source timestamps, and update cadence.
+3. Integrate and test a production adapter that maps the two runner values correctly.
+4. Deploy a continuously running worker with persistent state and restart recovery.
+5. Pass live tests for one-second sampling, per-team deltas, five-minute same-message Telegram edits, and shutdown on market close.
 
-Until all three requirements are verified, this project must not be described as ready or active.
+Until all requirements pass, this project must remain disabled and must not be described as ready or active.
 
-## Separation and secrets
-All code and configuration remain in this repository, separate from `tennis-live-alerts`. Keep `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets; never paste tokens or session credentials into chat or commit them.
-
-
-## Deprecated: available-liquidity experiment (not the requested calculation)
-
-An earlier experiment summed currently available Back/Lay order-book sizes:
-- Team A indicator = Team A Back available size + Team B Lay available size.
-- Team B indicator = Team B Back available size + Team A Lay available size.
-
-**This is NOT traded/matched volume and does NOT satisfy the user's requirement. Do not activate it, report it as money traded, or use it as a proxy.** Available offers can be added, cancelled, repriced, or matched; they are not a record of completed trades. The related liquidity parser, formatter, and sampling function are retained only as deprecated diagnostic code and are not part of the production monitor.
-
-The required source fields are the per-selection traded/matched ladder (a price-to-traded-size array) or a distinct per-runner cumulative matched total. Skyfair's currently verified anonymous public payload has not exposed either.
+## Secrets
+Keep `ODDSPAPI_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets. Never paste credentials into chat, logs, or committed files.
