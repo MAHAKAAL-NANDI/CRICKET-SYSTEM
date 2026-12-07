@@ -158,7 +158,7 @@ def test_live_market_takes_priority_over_prematch_copy():
     assert result[0] == "event-live"
     assert result[1] == "1.777"
     assert result[3:5] == (750.0, 1750.0)
-    assert result[-1] == "live"
+    assert result[6] == "live"
 
 
 def test_removed_rows_normalize_zero_handicap_and_preserve_market_status():
