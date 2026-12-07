@@ -56,3 +56,11 @@ Keep `BETFAIR_ODDS_API_KEY`, `ODDSPAPI_API_KEY` (legacy diagnostic only, if stil
 - It is diagnostic only: it does not send Telegram messages, alter the selected matches, or enable production.
 - Run it from GitHub Actions → “Betfair live cricket matched-volume and WebSocket verification” → Run workflow. Review `PROBE_RESULT` and the `WS_AUTHENTICATED` / `WS_SUBSCRIBED` lines.
 - The result must be a live cricket sample with both runner values before any production worker is enabled. If no live cricket fixture is on the board during the run, repeat during a live match.
+
+
+## Continuous Betfair worker
+The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and packaged by the root `Dockerfile`. It uses the dedicated live WebSocket endpoint in `delta` mode, resolves only the exact team names in `config/selected_matches.json`, and reports separate per-runner cumulative matched GBP values. It does not auto-add matches.
+
+The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to the configured `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
+
+**Deployment is not complete yet:** Railway's GitHub App currently cannot read this private repository. Grant Railway App access to this repository, then deploy the worker, attach the volume, add the two secrets, and pass a real live end-to-end Telegram test. Until then the monitor is not running.
