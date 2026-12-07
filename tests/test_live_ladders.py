@@ -29,5 +29,5 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(format_ladder([]), "No offer")
 
 
-if __ (unittest.main()):
-    pass
+if __name__ == "__main__":
+    unittest.main()
