@@ -578,7 +578,14 @@ async def probe_vexora_sandbox_once() -> None:
                 sample_shape = _vexora_shape(data)
             else:
                 sample_shape = None
+            if endpoint == "sports" and isinstance(data, list):
+                LOG.info("VEXORA_SANDBOX_PROBE sports_catalog=%s",
+                         json.dumps([{"id": x.get("id"), "name": x.get("name")} for x in data[:40]
+                                     if isinstance(x, dict)], separators=(",", ":"))[:3000])
             if endpoint == "inplay" and isinstance(data, list):
+                sport_values = sorted({str(x.get("sport")) for x in data if isinstance(x, dict)})
+                LOG.info("VEXORA_SANDBOX_PROBE inplay_sport_values=%s item_count=%d",
+                         json.dumps(sport_values[:40]), len(data))
                 cricket_rows = []
                 for item in data:
                     if not isinstance(item, dict) or "cricket" not in str(item.get("sport", "")).casefold():
