@@ -253,7 +253,7 @@ class Worker:
             da, db = va - baseline[0], vb - baseline[1]
         total_market = va + vb
         return (
-            "🏏 CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME\n"
+            f"Tournament: {tournament or 'Not provided'}\n"
             f"TOTAL MARKET VOLUME (A + B): £{total_market:,.2f}\n\n"
             f"{a}\n"
             f"  Back: {self._display(a_back)}\n"
@@ -264,7 +264,6 @@ class Worker:
             f"  Lay:  {self._display(b_lay)}\n"
             f"  Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
             f"Market status: {status} ({feed})\n"
-            f"Tournament: {tournament or 'Not provided'}"
         )
 
     async def sample_and_report(self) -> None:
