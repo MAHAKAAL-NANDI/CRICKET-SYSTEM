@@ -27,6 +27,9 @@ def runner(name, runner_id, matched, market="1.234"):
     return {
         "marketId": market, "marketType": "MATCH_ODDS", "runner": name,
         "runnerId": runner_id, "handicap": 0, "matched": matched,
+        "backOdds": 1.85 if runner_id == 1 else 2.10,
+        "backSize": 125.0, "layOdds": 1.87 if runner_id == 1 else 2.12,
+        "laySize": 98.0,
     }
 
 
@@ -46,7 +49,7 @@ def test_exact_team_runner_volumes_are_separate_and_status_gated():
     )
     worker.book["event-1"] = ev
     result = worker.selected_snapshot(worker.selections[0])
-    assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN", "live")
+    assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN", "live",\n                    1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0)
 
 
 def test_refuses_three_runner_or_ambiguous_match_odds_market():
@@ -118,8 +121,7 @@ def test_prematch_snapshot_is_kept_separate_and_selected_until_live_event_arrive
     })
     result = worker.selected_snapshot(worker.selections[0])
     assert result == (
-        "prematch-event", "1.555", "ILT20", 725.0, 1710.0, "OPEN", "prematch"
-    )
+        "prematch-event", "1.555", "ILT20", 725.0, 1710.0, "OPEN", "prematch",\n        1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0\n    )
     assert "prematch:prematch-event" in worker.book
 
 
@@ -227,7 +229,13 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     worker.last_frame = time.monotonic()
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
-    assert "MI Emirates: £724.65" in capture.sent[0]
-    assert "Sharjah Warriors: £1,710.47" in capture.sent[0]
+    assert "MI Emirates" in capture.sent[0]
+    assert "Back: 1.85 | Available: £125.00" in capture.sent[0]
+    assert "Lay:  1.87 | Available: £98.00" in capture.sent[0]
+    assert "Matched: £724.65" in capture.sent[0]
+    assert "Sharjah Warriors" in capture.sent[0]
+    assert "Back: 2.10 | Available: £125.00" in capture.sent[0]
+    assert "Lay:  2.12 | Available: £98.00" in capture.sent[0]
+    assert "Matched: £1,710.47" in capture.sent[0]
     assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
     assert capture.edited == []
