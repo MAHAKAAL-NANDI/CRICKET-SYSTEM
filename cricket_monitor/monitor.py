@@ -46,7 +46,6 @@ async def monitor_match(
     while True:
         try:
             current = await source.snapshot(team_a, team_b)
-            failures = 0
 
             current_a = team_volume(current, team_a)
             current_b = team_volume(current, team_b)
@@ -56,6 +55,8 @@ async def monitor_match(
                 raise RuntimeError(
                     "Skyfair did not provide separate cumulative traded volume for both teams."
                 )
+            # Reset the consecutive-error counter only after a fully valid sample.
+            failures = 0
 
             now = clock()
             due = message_id is None or current.is_closed or (
@@ -120,10 +121,11 @@ async def monitor_liquidity_match(
     while True:
         try:
             current = await source.snapshot(team_a, team_b)
-            failures = 0
             from .models import runner_liquidity
             if runner_liquidity(current, team_a) is None or runner_liquidity(current, team_b) is None:
                 raise RuntimeError("Skyfair did not provide valid Back and Lay ladders for both teams.")
+            # A malformed sample must count toward the consecutive-error limit.
+            failures = 0
 
             now = clock()
             due = message_id is None or current.is_closed or (
