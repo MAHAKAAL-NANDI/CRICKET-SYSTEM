@@ -61,6 +61,25 @@ def init_db() -> sqlite3.Connection:
         baseline_a REAL, baseline_b REAL, last_report REAL,
         status TEXT, closed INTEGER NOT NULL DEFAULT 0
     )""")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS live_observations (
+            fixture TEXT NOT NULL,
+            observed_at INTEGER NOT NULL,
+            market_id TEXT NOT NULL,
+            team_a_matched REAL NOT NULL,
+            team_b_matched REAL NOT NULL,
+            team_a_back_ladder TEXT NOT NULL,
+            team_a_lay_ladder TEXT NOT NULL,
+            team_b_back_ladder TEXT NOT NULL,
+            team_b_lay_ladder TEXT NOT NULL,
+            PRIMARY KEY (fixture, observed_at)
+        );
+        CREATE TABLE IF NOT EXISTS live_sessions (
+            fixture TEXT PRIMARY KEY,
+            started_at INTEGER NOT NULL,
+            market_id TEXT NOT NULL
+        );
+    """)
     db.commit()
     return db
 
@@ -102,6 +121,32 @@ class Event:
     feed: str = "live"
 
 
+def normalize_ladder(value: Any) -> list[tuple[float, float]]:
+    """Return validated [price, available-size] levels from the provider feed."""
+    if not isinstance(value, list):
+        return []
+    levels = []
+    for item in value[:3]:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            continue
+        price, size = item[0], item[1]
+        if (isinstance(price, (int, float)) and not isinstance(price, bool)
+                and isinstance(size, (int, float)) and not isinstance(size, bool)
+                and price > 0 and size >= 0):
+            levels.append((float(price), float(size)))
+    return levels
+
+
+def ladder_total(levels: list[tuple[float, float]]) -> float:
+    return sum(size for _price, size in levels)
+
+
+def format_ladder(levels: list[tuple[float, float]]) -> str:
+    if not levels:
+        return "No offer"
+    return " | ".join(f"{price:.2f} (£{size:,.2f})" for price, size in levels)
+
+
 def normalized_handicap(value: Any) -> str:
     handicap = str(value if value is not None else 0).strip()
     if handicap in {"0.0", "-0.0"}:
@@ -128,6 +173,7 @@ class Worker:
         self.last_sample = 0.0
         self.last_report: dict[str, float] = {}
         self.graph_probed: set[tuple[str, str, str]] = set()
+        self.live_started: set[str] = set()
 
     @staticmethod
     def _book_key(feed: str, event_id: str) -> str:
@@ -224,7 +270,11 @@ class Worker:
                                  row_a.get("backOdds"), row_a.get("backSize"),
                                  row_a.get("layOdds"), row_a.get("laySize"),
                                  row_b.get("backOdds"), row_b.get("backSize"),
-                                 row_b.get("layOdds"), row_b.get("laySize")))
+                                 row_b.get("layOdds"), row_b.get("laySize"),
+                                 normalize_ladder(row_a.get("backLadder")),
+                                 normalize_ladder(row_a.get("layLadder")),
+                                 normalize_ladder(row_b.get("backLadder")),
+                                 normalize_ladder(row_b.get("layLadder"))))
         if not matches:
             return None
         # Prefer the in-play board once the fixture appears there. Until then,
@@ -237,11 +287,13 @@ class Worker:
             raise RuntimeError(f"Ambiguous exact fixture/market match for {a} v {b}; refusing to choose.")
         (feed, event_id, market_id, tournament, va, vb, status,
          a_back, a_back_size, a_lay, a_lay_size,
-         b_back, b_back_size, b_lay, b_lay_size) = preferred[0]
+         b_back, b_back_size, b_lay, b_lay_size,
+         a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder) = preferred[0]
         return (event_id, market_id, tournament, va, vb, status, feed,
                 a_back, a_back_size, a_lay, a_lay_size,
                 b_back, b_back_size, b_lay, b_lay_size,
-                str(by_runner[norm(a)].get("runnerId")), str(by_runner[norm(b)].get("runnerId")))
+                str(by_runner[norm(a)].get("runnerId")), str(by_runner[norm(b)].get("runnerId")),
+                a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder)
 
     @staticmethod
     def _display(value: Any, decimals: int = 2) -> str:
@@ -259,17 +311,24 @@ class Worker:
         else:
             da, db = va - baseline[0], vb - baseline[1]
         total_market = va + vb
+        a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder = values[17:21]
+        # These paired figures are AVAILABLE liquidity, not traded money.
+        paired_a = ladder_total(a_back_ladder) + ladder_total(b_lay_ladder)
+        paired_b = ladder_total(b_back_ladder) + ladder_total(a_lay_ladder)
         return (
             f"Tournament: {tournament or 'Not provided'}\n"
             f"TOTAL MARKET VOLUME (A + B): £{total_market:,.2f}\n\n"
             f"{a}\n"
-            f"  Back: {self._display(a_back)}\n"
-            f"  Lay:  {self._display(a_lay)}\n"
+            f"  BACK: {format_ladder(a_back_ladder)}\n"
+            f"  LAY:  {format_ladder(a_lay_ladder)}\n"
             f"  <b>🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})</b>\n"
             f"{b}\n"
-            f"  Back: {self._display(b_back)}\n"
-            f"  Lay:  {self._display(b_lay)}\n"
+            f"  BACK: {format_ladder(b_back_ladder)}\n"
+            f"  LAY:  {format_ladder(b_lay_ladder)}\n"
             f"  <b>🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})</b>\n"
+            f"PAIRED AVAILABLE LIQUIDITY (NOT TRADED)\n"
+            f"{a} BACK + {b} LAY: £{paired_a:,.2f}\n"
+            f"{b} BACK + {a} LAY: £{paired_b:,.2f}\n"
             f"Market status: {status} ({feed})\n"
             f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
         )
@@ -340,7 +399,33 @@ class Worker:
             # data, so publish them with UNKNOWN explicitly labelled.
             if status not in {"OPEN", "CLOSED"} and not (feed == "prematch" and status == "UNKNOWN"):
                 continue
-            due = message_id is None or closed or last_report is None or now - float(last_report) >= REPORT_SECONDS
+            live_now = feed == "live" and status == "OPEN"
+            live_started_now = False
+            if live_now:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO live_sessions (fixture, started_at, market_id) VALUES (?,?,?)",
+                    (fixture, int(now), market_id))
+                live_started_now = self.db.execute("SELECT changes()").fetchone()[0] == 1
+                if live_started_now:
+                    LOG.info("LIVE CALCULATIONS STARTED: %s market=%s", fixture, market_id)
+            # Capture one durable observation per second only after the fixture
+            # is on the live feed with an OPEN Match Odds market.
+            if live_now:
+                (a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder) = cur[17:21]
+                self.db.execute(
+                    """INSERT OR REPLACE INTO live_observations
+                    (fixture,observed_at,market_id,team_a_matched,team_b_matched,
+                     team_a_back_ladder,team_a_lay_ladder,team_b_back_ladder,team_b_lay_ladder)
+                    VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (fixture, int(now), market_id, va, vb,
+                     json.dumps(a_back_ladder), json.dumps(a_lay_ladder),
+                     json.dumps(b_back_ladder), json.dumps(b_lay_ladder)))
+                self.db.execute(
+                    "DELETE FROM live_observations WHERE fixture=? AND observed_at<?",
+                    (fixture, int(now) - 7 * 86400))
+                self.db.commit()
+            due = (message_id is None or closed or live_started_now or last_report is None
+                   or now - float(last_report) >= REPORT_SECONDS)
             if due:
                 is_new_message = message_id is None
                 baseline = None if base_a is None or base_b is None else (float(base_a), float(base_b))
