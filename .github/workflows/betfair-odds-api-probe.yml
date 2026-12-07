@@ -2,6 +2,10 @@ name: Betfair Odds API access and runner-volume probe
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/betfair-odds-api-probe.yml"
 
 permissions:
   contents: read
