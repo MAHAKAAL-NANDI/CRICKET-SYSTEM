@@ -570,7 +570,7 @@ async def probe_vexora_sandbox_once() -> None:
         LOG.info("Vexora sandbox probe skipped: VEXORA_SANDBOX_API_KEY is not configured.")
         return
     LOG.info("VEXORA_SANDBOX_PROBE starting: read-only GET checks; key value withheld.")
-    for endpoint in ("sports", "inplay", "events?sport=2", "inplay?sport=2", "usage"):
+    for endpoint in ("sports", "events?sport=2", "events?sportId=2", "events?sport_id=2", "events?eventTypeId=2", "inplay", "inplay?sport=2", "inplay?sportId=2", "inplay?sport_id=2", "inplay?eventTypeId=2", "usage"):
         status, payload = await asyncio.to_thread(_vexora_get, endpoint, api_key)
         if isinstance(payload, dict):
             envelope_keys = sorted(payload.keys())
@@ -585,7 +585,7 @@ async def probe_vexora_sandbox_once() -> None:
                 LOG.info("VEXORA_SANDBOX_PROBE sports_catalog=%s",
                          json.dumps([{"id": x.get("id"), "name": x.get("name")} for x in data[:40]
                                      if isinstance(x, dict)], separators=(",", ":"))[:3000])
-            if endpoint in ("events?sport=2", "inplay?sport=2") and isinstance(data, list):
+            if endpoint.startswith(("events?", "inplay?")) and isinstance(data, list):
                 tennis_rows = []
                 for item in data[:8]:
                     if not isinstance(item, dict):
@@ -594,21 +594,26 @@ async def probe_vexora_sandbox_once() -> None:
                     market = item.get("market") if isinstance(item.get("market"), dict) else {}
                     runners = market.get("runners") if isinstance(market.get("runners"), list) else []
                     tennis_rows.append({
+                        "event_id": event.get("id") or item.get("id"),
                         "event": event.get("name") or item.get("name"),
                         "sport": item.get("sport"),
                         "market": market.get("name") or market.get("type"),
                         "market_status": market.get("status"),
                         "inplay": market.get("inplay") if "inplay" in market else item.get("inplay"),
                         "market_totalMatched": market.get("totalMatched"),
+                        "runner_count": len(runners),
                         "runners": [{
                             "name": runner.get("name"),
                             "totalMatched": runner.get("totalMatched"),
                             "back_levels": len(runner.get("back") or []),
                             "lay_levels": len(runner.get("lay") or []),
                         } for runner in runners if isinstance(runner, dict)],
+                        "event_keys": sorted(item.keys()),
                     })
-                LOG.info("VEXORA_SANDBOX_PROBE tennis_endpoint=%s count=%d sample=%s",
-                         endpoint, len(data), json.dumps(tennis_rows, separators=(",", ":"))[:5000])
+                meta = payload.get("meta")
+                LOG.info("VEXORA_SANDBOX_PROBE query_endpoint=%s count=%d meta=%s sample=%s",
+                         endpoint, len(data), json.dumps(meta, separators=(",", ":"))[:1000],
+                         json.dumps(tennis_rows, separators=(",", ":"))[:5000])
             if endpoint == "inplay" and isinstance(data, list):
                 sport_values = sorted({str(x.get("sport")) for x in data if isinstance(x, dict)})
                 LOG.info("VEXORA_SANDBOX_PROBE inplay_sport_values=%s item_count=%d",
