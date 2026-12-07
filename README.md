@@ -35,8 +35,15 @@ Do not treat market total matched as either team's matched money. Do not divide 
 
 Until all requirements pass, this project must remain disabled and must not be described as ready or active.
 
+## Betfair Odds API evaluation (2026-12-07)
+- The provider confirmed that each runner row in live and prematch feeds carries `matched`, representing that runner's cumulative Betfair `totalMatched`, in GBP. This is actual matched money, not available Back/Lay liquidity or a market-wide total.
+- The provider documents `MATCH_ODDS` rows and a WebSocket feed. Full mode coalesces changed events to at most one update per second; live stream changes carry market status and Betfair publish timestamps.
+- A manual workflow, `.github/workflows/betfair-odds-api-probe.yml`, checks the API key entitlement and searches the selected fixture on live and prematch cricket feeds. It prints only the two selected teams' runner-level matched values and safe account capabilities.
+- The existing selected event/market IDs are Skyfair identifiers; the new provider must resolve its own event and Match Odds market IDs by exact team names. The diagnostic does not rewrite the allowlist.
+- Do not activate production until the provider has enabled WebSocket access and a real selected cricket market has passed runner mapping, GBP, status, update, reconnect, and Telegram tests.
+
 ## Secrets
-Keep `ODDSPAPI_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets. Never paste credentials into chat, logs, or committed files.
+Keep `BETFAIR_ODDS_API_KEY`, `ODDSPAPI_API_KEY` (legacy diagnostic only, if still needed), and `CRICKET_TELEGRAM_BOT_TOKEN` in GitHub Actions secrets. Never paste credentials into chat, logs, or committed files.
 
 
 - The previous diagnostic run found live fixtures, but the `/odds` request failed with HTTP 403 because the request explicitly supplied `bookmakers=betfair-ex`. OddsPapi documents that a restricted bookmaker slug can cause the entire request to be rejected. The probe now requests the fixture odds without a bookmaker filter and checks the returned `bookmakerOdds` map for `betfair-ex`; this avoids failing the whole request before determining whether the key has access to that exchange.
