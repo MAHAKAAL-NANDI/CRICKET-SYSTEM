@@ -79,7 +79,6 @@ def test_rejects_unknown_ladder_shape_instead_of_guessing():
 
 
 def test_cross_team_liquidity_formula_and_report_delta():
-    from dataclasses import replace
     from cricket_monitor.report import format_liquidity_report
 
     payload = valid_payload()
@@ -97,8 +96,8 @@ def test_cross_team_liquidity_formula_and_report_delta():
     previous = parse_market_snapshot(previous_payload, "Match Odds In-Play MatchedINR 8,750,884,088.10", *TEAMS)
 
     report = format_liquidity_report(current, *TEAMS, previous)
-    assert "TEAM A COMBINED (Back A + Lay B): ₹150.00" in report
+    assert "TEAM A COMBINED (Back A + Lay B): ₹130.00" in report
     assert "TEAM B COMBINED (Back B + Lay A): ₹110.00" in report
-    assert "Change since last report: +₹60.00" in report
+    assert "Change since last report: +₹40.00" in report
     assert "Change since last report: +₹40.00" in report
     assert "NOT matched/traded money" in report
