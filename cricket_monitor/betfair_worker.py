@@ -260,11 +260,11 @@ class Worker:
             f"{a}\n"
             f"  Back: {self._display(a_back)}\n"
             f"  Lay:  {self._display(a_lay)}\n"
-            f"  Matched: £{va:,.2f}  (change: +£{da:,.2f})\n"
+            f"  🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})\n"
             f"{b}\n"
             f"  Back: {self._display(b_back)}\n"
             f"  Lay:  {self._display(b_lay)}\n"
-            f"  Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
+            f"  🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
             f"Market status: {status} ({feed})\n"
             f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
         )
