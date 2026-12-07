@@ -1,6 +1,7 @@
 name: One-time cricket Telegram connection check
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
