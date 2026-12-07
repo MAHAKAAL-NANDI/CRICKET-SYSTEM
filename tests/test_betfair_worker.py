@@ -87,8 +87,8 @@ def test_market_status_is_taken_from_delta_market_not_event_global():
     })
     result = worker.selected_snapshot(worker.selections[0])
     assert result is not None
-    assert result[-2] == "OPEN"
-    assert result[-1] == "live"
+    assert result[5] == "OPEN"
+    assert result[6] == "live"
 
 
 
