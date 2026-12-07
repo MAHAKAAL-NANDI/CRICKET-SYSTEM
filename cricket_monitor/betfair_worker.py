@@ -578,6 +578,30 @@ async def probe_vexora_sandbox_once() -> None:
                 sample_shape = _vexora_shape(data)
             else:
                 sample_shape = None
+            if endpoint == "inplay" and isinstance(data, list):
+                cricket_rows = []
+                for item in data:
+                    if not isinstance(item, dict) or "cricket" not in str(item.get("sport", "")).casefold():
+                        continue
+                    event = item.get("event") if isinstance(item.get("event"), dict) else {}
+                    market = item.get("market") if isinstance(item.get("market"), dict) else {}
+                    runners = market.get("runners") if isinstance(market.get("runners"), list) else []
+                    cricket_rows.append({
+                        "event": event.get("name"),
+                        "market": market.get("name") or market.get("type"),
+                        "market_status": market.get("status"),
+                        "market_totalMatched": market.get("totalMatched"),
+                        "runners": [{
+                            "name": runner.get("name"),
+                            "totalMatched": runner.get("totalMatched"),
+                            "back_levels": len(runner.get("back") or []),
+                            "lay_levels": len(runner.get("lay") or []),
+                        } for runner in runners if isinstance(runner, dict)],
+                    })
+                    if len(cricket_rows) >= 5:
+                        break
+                LOG.info("VEXORA_SANDBOX_PROBE cricket_inplay_count=%d sample=%s",
+                         len(cricket_rows), json.dumps(cricket_rows, separators=(",", ":"))[:5000])
             error = payload.get("error")
             error_summary = None
             if isinstance(error, dict):
