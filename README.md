@@ -64,3 +64,11 @@ The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and 
 The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to the configured `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
 
 **Deployment is not complete yet:** Railway's GitHub App currently cannot read this private repository. Grant Railway App access to this repository, then deploy the worker, attach the volume, add the two secrets, and pass a real live end-to-end Telegram test. Until then the monitor is not running.
+
+
+## Live ladder and calculation trial
+- The current provider exposes up to three available-to-back and three available-to-lay levels per Match Odds runner, with price and available size at each level.
+- The worker displays those three levels for both selected teams. It also shows two paired-liquidity totals: Team A BACK + Team B LAY, and Team B BACK + Team A LAY. These are explicitly labelled **available liquidity, not traded money**.
+- Once the selected Match Odds market appears on the provider's `live` feed with status `OPEN`, the worker starts recording one observation per second to the persistent SQLite volume. Each observation stores both runners' cumulative matched values and all four three-level ladders. Observations are retained for seven days.
+- The Telegram report is refreshed immediately when live monitoring starts, then edited every five minutes in the same message. This preserves the no-repeat-notification behaviour.
+- The provider does **not** expose market-wide BACK-initiated versus LAY-initiated matched amounts, full depth beyond three levels, or the full traded-by-price ladder. The worker must not label available sizes as traded amounts or claim an exact BACK/LAY traded split. The live trial records observable data so the calculation method can be assessed without inventing unavailable fields.
