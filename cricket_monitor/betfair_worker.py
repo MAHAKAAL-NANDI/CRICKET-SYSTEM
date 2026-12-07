@@ -168,7 +168,8 @@ class Worker:
                     runner = norm(row.get("runner"))
                     if runner in {norm(a), norm(b)} and str(row.get("handicap", 0)) in {"0", "0.0"}:
                         by_runner[runner] = row
-                if set(by_runner) != {norm(a), norm(b)}:
+                # Refuse any market that is not exactly the two named team runners.
+                if set(by_runner) != {norm(a), norm(b)} or len(rows) != 2:
                     continue
                 va, vb = by_runner[norm(a)].get("matched"), by_runner[norm(b)].get("matched")
                 if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in (va, vb)):
@@ -210,6 +211,9 @@ class Worker:
                 continue
             message_id, last_a, last_b, base_a, base_b, last_report, _closed = row or (None, None, None, None, None, None, 0)
             closed = status == "CLOSED"
+            # Do not publish until the provider supplies authoritative market status.
+            if status not in {"OPEN", "CLOSED"}:
+                continue
             due = message_id is None or closed or last_report is None or now - float(last_report) >= REPORT_SECONDS
             if due:
                 baseline = None if base_a is None or base_b is None else (float(base_a), float(base_b))
@@ -261,21 +265,21 @@ class Worker:
                     self.apply_snapshot(frame)
                     if "final" not in frame or frame.get("final") is True:
                         self.last_frame = time.monotonic()
-                        await self.sample_and_report()
                 elif kind == "delta":
                     self.apply_delta(frame)
                     self.last_frame = time.monotonic()
                 elif kind == "ping":
+                    self.last_frame = time.monotonic()
                     await ws.send(json.dumps({"action":"pong"}))
                 elif kind == "stale":
                     raise RuntimeError("Provider marked live feed stale.")
                 elif kind == "error":
                     raise RuntimeError(f"Provider WebSocket error: {frame.get('code')} {frame.get('message')}")
-                if authenticated and subscribed:
-                    now = time.monotonic()
-                    if now - self.last_sample >= SAMPLE_SECONDS:
-                        await self.sample_and_report()
-                        self.last_sample = now
+    async def sampling_loop(self) -> None:
+        while True:
+            await asyncio.sleep(SAMPLE_SECONDS)
+            if self.book:
+                await self.sample_and_report()
 
 
 async def main() -> None:
@@ -294,7 +298,15 @@ async def main() -> None:
     while True:
         try:
             LOG.info("Connecting to Betfair live cricket WebSocket; selected fixtures=%d", len(selections))
-            await worker.run_socket()
+            sampler = asyncio.create_task(worker.sampling_loop())
+            try:
+                await worker.run_socket()
+            finally:
+                sampler.cancel()
+                try:
+                    await sampler
+                except asyncio.CancelledError:
+                    pass
             delay = 2
         except asyncio.CancelledError:
             raise
