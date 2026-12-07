@@ -364,7 +364,7 @@ class Worker:
                         found = self.selected_snapshot(selection)
                         LOG.info("Selected fixture delta check: %s v %s; matched_market=%s status=%s feed=%s",
                                  selection["team_a"], selection["team_b"],
-                                 found is not None, found[-2] if found else "none",
+                                 found is not None, found[5] if found else "none",
                                  found[6] if found else "none")
                 elif kind == "ping":
                     self.last_frame = time.monotonic()
