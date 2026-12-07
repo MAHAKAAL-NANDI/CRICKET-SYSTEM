@@ -87,6 +87,36 @@ jobs:
                   "tournament": f.get("tournamentName"),
               }
 
+          # Check account entitlements first. /v4/account does not consume
+          # request quota; never print api_key, subscription_id, or billing data.
+          try:
+              account = get("account", {})
+              subscriptions = account.get("subscriptions", []) if isinstance(account, dict) else []
+              safe_subscriptions = []
+              for sub in subscriptions:
+                  if not isinstance(sub, dict):
+                      continue
+                  books = sub.get("bookmakers", {})
+                  books = books if isinstance(books, dict) else {}
+                  betfair = books.get(BOOKMAKER, {})
+                  betfair = betfair if isinstance(betfair, dict) else {}
+                  safe_subscriptions.append({
+                      "active": sub.get("is_active"),
+                      "cricket_sport_enabled": 27 in (sub.get("sport_ids") or []),
+                      "betfair_ex_listed": BOOKMAKER in books,
+                      "betfair_ex_has_live_odds": betfair.get("has_live_odds"),
+                      "request_limit": sub.get("request_limit"),
+                      "request_count": sub.get("request_count"),
+                  })
+              print("ODDSPAPI_ACCOUNT_ENTITLEMENTS=" + json.dumps(
+                  safe_subscriptions, ensure_ascii=True
+              ))
+              if not safe_subscriptions:
+                  print("ODDSPAPI_ACCOUNT_WARNING=No subscription entitlement details returned.")
+          except Exception as exc:
+              print("ODDSPAPI_ACCOUNT_CHECK=UNAVAILABLE")
+              print("ODDSPAPI_ACCOUNT_CHECK_ERROR=" + str(exc)[:500].replace(key, "[REDACTED]"))
+
           selected_payload = json.loads(open("config/selected_matches.json", encoding="utf-8").read())
           selected = selected_payload.get("matches", [])
           if not isinstance(selected, list):
