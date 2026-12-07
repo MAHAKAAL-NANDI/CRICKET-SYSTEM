@@ -23,7 +23,7 @@ WS_URL = "wss://betfair-odds.com/betfair/v1/stream"
 REST_ME = "https://betfair-odds.com/betfair/v1/me"
 DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 1.0
-REPORT_SECONDS = 300.0
+REPORT_SECONDS = 120.0
 MAX_STALE_SECONDS = 45.0
 LOG = logging.getLogger("cricket-monitor")
 
@@ -312,22 +312,31 @@ class Worker:
             da = db = 0.0
         else:
             da, db = va - baseline[0], vb - baseline[1]
-        total_market = va + vb
+        # Matched stake on each runner represents both the BACK stake and
+        # the corresponding LAY stake on that runner. Apply the user's
+        # cross-runner formula; do not use the available-liquidity ladders.
+        player_a_volume = va + vb  # BACK A + LAY B
+        player_b_volume = vb + va  # BACK B + LAY A
+        total_market = player_a_volume + player_b_volume
+        volume_change = da + db
         a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder = values[17:21]
         # These paired figures are AVAILABLE liquidity, not traded money.
         paired_a = ladder_total(a_back_ladder) + ladder_total(b_lay_ladder)
         paired_b = ladder_total(b_back_ladder) + ladder_total(a_lay_ladder)
         return (
             f"Tournament: {tournament or 'Not provided'}\n"
-            f"TOTAL MARKET VOLUME (A + B): £{total_market:,.2f}\n\n"
+            f"PLAYER A VOLUME (BACK A + LAY B): £{va:,.2f} + £{vb:,.2f} = £{player_a_volume:,.2f}\n"
+            f"PLAYER B VOLUME (BACK B + LAY A): £{vb:,.2f} + £{va:,.2f} = £{player_b_volume:,.2f}\n"
+            f"TOTAL MATCH VOLUME (A + B): £{total_market:,.2f}\n"
+            "Account-level matched BACK/LAY: NOT CONNECTED\n\n"
             f"{a}\n"
             f"  BACK: {format_ladder(a_back_ladder)}\n"
             f"  LAY:  {format_ladder(a_lay_ladder)}\n"
-            f"  <b>🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})</b>\n"
+            f"  <b>🔴 Runner matched: £{va:,.2f}  (change: +£{da:,.2f})</b>\n"
             f"{b}\n"
             f"  BACK: {format_ladder(b_back_ladder)}\n"
             f"  LAY:  {format_ladder(b_lay_ladder)}\n"
-            f"  <b>🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})</b>\n"
+            f"  <b>🔴 Runner matched: £{vb:,.2f}  (change: +£{db:,.2f})</b>\n"
             f"PAIRED AVAILABLE LIQUIDITY (NOT TRADED)\n"
             f"{a} BACK + {b} LAY: £{paired_a:,.2f}\n"
             f"{b} BACK + {a} LAY: £{paired_b:,.2f}\n"
