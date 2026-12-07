@@ -252,16 +252,16 @@ class Worker:
         else:
             da, db = va - baseline[0], vb - baseline[1]
         return (
-            "🏏 CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME\\n"
-            f"{a}\\n"
-            f"  Back: {self._display(a_back)} | Available: £{self._display(a_back_size)}\\n"
-            f"  Lay:  {self._display(a_lay)} | Available: £{self._display(a_lay_size)}\\n"
-            f"  Matched: £{va:,.2f}  (change: +£{da:,.2f})\\n"
-            f"{b}\\n"
-            f"  Back: {self._display(b_back)} | Available: £{self._display(b_back_size)}\\n"
-            f"  Lay:  {self._display(b_lay)} | Available: £{self._display(b_lay_size)}\\n"
-            f"  Matched: £{vb:,.2f}  (change: +£{db:,.2f})\\n"
-            f"Market status: {status} ({feed})\\n"
+            "🏏 CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME\n"
+            f"{a}\n"
+            f"  Back: {self._display(a_back)} | Available: £{self._display(a_back_size)}\n"
+            f"  Lay:  {self._display(a_lay)} | Available: £{self._display(a_lay_size)}\n"
+            f"  Matched: £{va:,.2f}  (change: +£{da:,.2f})\n"
+            f"{b}\n"
+            f"  Back: {self._display(b_back)} | Available: £{self._display(b_back_size)}\n"
+            f"  Lay:  {self._display(b_lay)} | Available: £{self._display(b_lay_size)}\n"
+            f"  Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
+            f"Market status: {status} ({feed})\n"
             f"Tournament: {tournament or 'Not provided'}"
         )
 
