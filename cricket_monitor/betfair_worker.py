@@ -251,8 +251,10 @@ class Worker:
             da = db = 0.0
         else:
             da, db = va - baseline[0], vb - baseline[1]
+        total_market = va + vb
         return (
             "🏏 CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME\n"
+            f"TOTAL MARKET VOLUME (A + B): £{total_market:,.2f}\n\n"
             f"{a}\n"
             f"  Back: {self._display(a_back)}\n"
             f"  Lay:  {self._display(a_lay)}\n"
