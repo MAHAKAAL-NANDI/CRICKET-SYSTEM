@@ -9,8 +9,10 @@ import re
 import sqlite3
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import websockets
 
@@ -264,6 +266,7 @@ class Worker:
             f"  Lay:  {self._display(b_lay)}\n"
             f"  Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
             f"Market status: {status} ({feed})\n"
+            f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
         )
 
     async def sample_and_report(self) -> None:
