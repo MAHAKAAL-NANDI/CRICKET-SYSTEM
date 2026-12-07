@@ -14,7 +14,7 @@ from typing import Any
 
 import websockets
 
-WS_URL = "wss://betfair-odds.com/betfair/live/v1/stream"
+WS_URL = "wss://betfair-odds.com/betfair/v1/stream"
 REST_ME = "https://betfair-odds.com/betfair/v1/me"
 DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 1.0
@@ -269,10 +269,18 @@ class Worker:
                         self.book.clear()
                         snapshot_seq = seq
                     self.apply_snapshot(frame)
+                    LOG.info("Received live snapshot chunk: events=%d book_events=%d final=%s",
+                             len(frame.get("liveMap") or {}), len(self.book), frame.get("final"))
                     if "final" not in frame or frame.get("final") is True:
                         self.last_frame = time.monotonic()
+                        for selection in self.selections:
+                            found = self.selected_snapshot(selection)
+                            LOG.info("Selected fixture snapshot check: %s v %s; matched_market=%s",
+                                     selection["team_a"], selection["team_b"], found is not None)
                 elif kind == "delta":
                     self.apply_delta(frame)
+                    LOG.info("Received live delta: changed_events=%d removed_events=%d book_events=%d",
+                             len(frame.get("events") or {}), len(frame.get("removed") or []), len(self.book))
                     self.last_frame = time.monotonic()
                 elif kind == "ping":
                     self.last_frame = time.monotonic()
