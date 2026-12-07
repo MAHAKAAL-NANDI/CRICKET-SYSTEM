@@ -1,30 +1,41 @@
 # Cricket Monitor Status
 
-**Status: BLOCKED — not running.** The provider has activated the Pro + WebSocket demo, but the end-to-end production monitor is not yet deployed or verified.
+**Status: IMPLEMENTED, NOT YET DEPLOYED OR LIVE.** The continuous Betfair worker is in the repository, but Railway could not access the private GitHub repository during deployment creation. No service or live process was created.
 
-## Confirmed provider contract
-- Betfair Odds API support confirmed that each Match Odds runner has its own `matched` amount, equal to Betfair's cumulative `totalMatched`, in GBP.
-- The API documentation describes the WebSocket handshake, `ws_addon` / `ws_live` entitlement checks, cricket sport filter, snapshots, updates, heartbeat, and event/runner row schema.
-- The user supplied a dashboard screenshot showing Pro and WebSocket access through 10 December 2026, 06:18 (dashboard time).
-- The previous API-key test authenticated successfully but occurred before WebSocket demo activation and used a stale selected fixture. It is not a live-volume test.
+## Provider contract verified
+- Provider support confirmed each Match Odds runner has its own cumulative `matched` value, equal to Betfair `totalMatched`, denominated in GBP.
+- Official provider docs specify the live WebSocket endpoint, authentication, subscribe acknowledgement, snapshots, delta frames, runner row identity, market status, ping/pong and stale frames.
+- The user's dashboard screenshot shows Pro + WebSocket demo active through 10 December 2026, 06:18 (dashboard time).
 
-## Latest implementation change
-- Added `scripts/betfair_live_probe.py` and a manual GitHub Actions workflow `.github/workflows/betfair-live-probe.yml`.
-- The new probe checks the account entitlement, reads the live cricket board, verifies two distinct team runner rows within the same `MATCH_ODDS` market, and performs the documented WebSocket authenticate/subscribe/snapshot handshake.
-- The probe is discovery-only. It does not change the operator-selected match list or send Telegram messages.
-- The operator-selected fixture file still contains MI Emirates v Sharjah Warriors with old Skyfair IDs. Those IDs must not be reused with Betfair Odds API; the provider event and market IDs must be resolved from the live feed by exact team names.
+## Implemented in repository
+- `cricket_monitor/betfair_worker.py`: persistent async worker using the dedicated in-play WebSocket endpoint and `delta` mode; exact team-name allowlist; Match Odds row mapping; per-runner GBP matched amounts; independent one-second sampling loop; five-minute Telegram message edits; persistent SQLite message state; close-on-market-CLOSED; stale-feed guard; reconnect with exponential backoff.
+- `Dockerfile` and `requirements.txt`: Railway container build.
+- `config/selected_matches.json`: operator allowlist stores team names only; old Skyfair event/market IDs removed. The worker resolves the current Betfair event and market from the live cricket feed; it never auto-adds fixtures.
+- `tests/test_betfair_worker.py`: tests for separate runner mapping, exact two-runner Match Odds, status mapping and handicap identity.
+- `.github/workflows/betfair-live-probe.yml`: separate read-only provider probe.
 
-## Still blocked
-- The new GitHub Actions workflow has not yet been run; no live runner response has been inspected.
-- No Betfair production adapter or continuous worker has been deployed.
-- No persistent restart-safe Telegram message state, end-to-end Telegram edit test, reconnect test, or market-close test has passed.
-- The existing five-minute GitHub Actions schedule is not a continuous one-second worker.
+## Important implementation safeguards
+- No report is sent until the exact selected fixture and Match Odds market resolve uniquely, both team runner rows carry numeric matched values, and the market status is authoritative OPEN or CLOSED.
+- Markets with extra runner rows or ambiguous exact fixture matches are refused.
+- Back/Lay sizes, market-level totals and inferred splits are never used.
+- One persistent SQLite record per selected fixture stores the Telegram message id and report baseline.
+- The worker starts from a fresh snapshot after every reconnect and answers provider JSON ping frames with the required action=pong.
+- The stream's quiet periods are sampled from the local book every second; sampling does not require a market-change frame every second.
 
-## Required activation gates
-1. Run the new manual Betfair live probe and confirm WebSocket entitlement plus two per-runner `matched` values from a real live cricket Match Odds market.
-2. Resolve the operator-selected teams to Betfair event and market IDs from the provider feed; never reuse Skyfair IDs.
-3. Implement the continuous WebSocket worker, including snapshot/update book handling, ping/pong, reconnect/resync, and persistent Telegram state.
-4. Verify one Telegram message per selected match, edits every five minutes, and stop on confirmed CLOSED/settled status.
-5. Only then enable production.
+## Deployment blocker
+Railway project `cricket-market-monitor` exists, but has no services. Creating the service from `mantydas6-8016773981/cricket-market-monitor` failed because Railway's GitHub App cannot read this private repository. Grant the Railway GitHub App access to this repository, then retry service creation.
 
-Never substitute market total matched or Back/Lay available liquidity for team-level matched money.
+After the service exists:
+1. Attach a persistent volume at `/data` for SQLite state.
+2. Add Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN` using the existing secret values (never commit or paste them into chat). Telegram chat id defaults to the already configured `1834313082`.
+3. Set restart policy to ALWAYS and keep the service continuous (no cron schedule).
+4. Deploy and verify logs show authenticated, subscribed, fresh live feed and exact runner mapping.
+5. Verify one real selected match end-to-end: initial Telegram message, one five-minute edit to the same message, and a confirmed CLOSED market final update.
+
+## Still not verified
+- New worker tests have been committed but the latest GitHub Actions run is still in progress.
+- Railway service deployment has not occurred.
+- No live WebSocket snapshot or delta from this account has been observed by the production worker.
+- No end-to-end Telegram send/edit/close test has passed.
+
+**Do not describe the system as running or ready until the deployment and live end-to-end checks pass.**
