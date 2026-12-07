@@ -232,13 +232,16 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     worker.last_frame = time.monotonic()
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
+    assert "TOTAL MARKET VOLUME (A + B): £2,435.12" in capture.sent[0]
+    assert capture.sent[0].index("TOTAL MARKET VOLUME") < capture.sent[0].index("MI Emirates")
     assert "MI Emirates" in capture.sent[0]
-    assert "Back: 1.85 | Available: £125.00" in capture.sent[0]
-    assert "Lay:  1.87 | Available: £98.00" in capture.sent[0]
+    assert "Back: 1.85" in capture.sent[0]
+    assert "Lay:  1.87" in capture.sent[0]
     assert "Matched: £724.65" in capture.sent[0]
     assert "Sharjah Warriors" in capture.sent[0]
-    assert "Back: 2.10 | Available: £125.00" in capture.sent[0]
-    assert "Lay:  2.12 | Available: £98.00" in capture.sent[0]
+    assert "Back: 2.10" in capture.sent[0]
+    assert "Lay:  2.12" in capture.sent[0]
+    assert "Available:" not in capture.sent[0]
     assert "Matched: £1,710.47" in capture.sent[0]
     assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
     assert capture.edited == []
