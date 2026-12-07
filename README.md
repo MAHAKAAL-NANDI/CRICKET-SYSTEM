@@ -47,3 +47,12 @@ Keep `BETFAIR_ODDS_API_KEY`, `ODDSPAPI_API_KEY` (legacy diagnostic only, if stil
 
 
 - The previous diagnostic run found live fixtures, but the `/odds` request failed with HTTP 403 because the request explicitly supplied `bookmakers=betfair-ex`. OddsPapi documents that a restricted bookmaker slug can cause the entire request to be rejected. The probe now requests the fixture odds without a bookmaker filter and checks the returned `bookmakerOdds` map for `betfair-ex`; this avoids failing the whole request before determining whether the key has access to that exchange.
+
+
+## Betfair Pro + WebSocket demo verification
+- Support activated the Pro + WebSocket demo through 2026-12-10 06:18 (dashboard time), as shown in the user-provided dashboard screenshot.
+- The manual workflow `.github/workflows/betfair-live-probe.yml` runs `scripts/betfair_live_probe.py`.
+- It checks account entitlements, scans the live cricket board for exact two-runner `MATCH_ODDS` markets with numeric runner-level `matched` values, and performs a WebSocket authentication/subscription/snapshot check.
+- It is diagnostic only: it does not send Telegram messages, alter the selected matches, or enable production.
+- Run it from GitHub Actions → “Betfair live cricket matched-volume and WebSocket verification” → Run workflow. Review `PROBE_RESULT` and the `WS_AUTHENTICATED` / `WS_SUBSCRIBED` lines.
+- The result must be a live cricket sample with both runner values before any production worker is enabled. If no live cricket fixture is on the board during the run, repeat during a live match.
