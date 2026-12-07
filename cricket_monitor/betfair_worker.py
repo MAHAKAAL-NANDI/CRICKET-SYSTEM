@@ -93,48 +93,74 @@ class Telegram:
 class Event:
     head: dict = field(default_factory=dict)
     rows: dict = field(default_factory=dict)
-    # Status is per market id, not per event.
     statuses: dict = field(default_factory=dict)
+    feed: str = "live"
+
+
+def normalized_handicap(value: Any) -> str:
+    handicap = str(value if value is not None else 0).strip()
+    if handicap in {"0.0", "-0.0"}:
+        return "0"
+    return handicap
 
 
 def row_key(row: dict) -> tuple[str, str, str]:
-    handicap = str(row.get("handicap", 0)).strip()
-    if handicap in {"0.0", "-0.0"}:
-        handicap = "0"
-    return (str(row.get("marketId")), str(row.get("runnerId")), handicap)
+    return (
+        str(row.get("marketId")),
+        str(row.get("runnerId")),
+        normalized_handicap(row.get("handicap", 0)),
+    )
 
 
 class Worker:
     def __init__(self, db: sqlite3.Connection, selections: list[dict], telegram: Telegram):
         self.db, self.selections, self.telegram = db, selections, telegram
+        # Event IDs are feed-scoped by the provider; keep live and prematch
+        # books separate even when the same event ID appears in both.
         self.book: dict[str, Event] = {}
+        self.snapshot_seq_by_feed: dict[str, Any] = {}
         self.last_frame = time.monotonic()
         self.last_sample = 0.0
         self.last_report: dict[str, float] = {}
 
+    @staticmethod
+    def _book_key(feed: str, event_id: str) -> str:
+        return f"{feed}:{event_id}"
+
+    def clear_feed(self, feed: str) -> None:
+        prefix = f"{feed}:"
+        for key in [key for key in self.book if key.startswith(prefix)]:
+            self.book.pop(key, None)
+
     def apply_snapshot(self, frame: dict) -> None:
-        # Provider emits either one complete snapshot (no final field) or
-        # multiple chunks sharing seq, with final=true on the last chunk.
+        # Both feed snapshots use the same liveMap envelope; the feed field
+        # identifies which independent board the event IDs belong to.
+        feed = str(frame.get("feed") or "live")
         for event_id, raw in (frame.get("liveMap") or {}).items():
             if not isinstance(raw, dict):
                 continue
-            ev = Event(head={k: raw.get(k) for k in
-                ("team1", "team2", "sport", "tournament", "openTimestamp")})
+            ev = Event(
+                head={k: raw.get(k) for k in
+                      ("team1", "team2", "sport", "tournament", "openTimestamp")},
+                feed=feed,
+            )
             for row in raw.get("markets") or []:
                 if isinstance(row, dict):
                     ev.rows[row_key(row)] = row
-            self.book[str(event_id)] = ev
+            self.book[self._book_key(feed, str(event_id))] = ev
 
     def apply_delta(self, frame: dict) -> None:
+        feed = str(frame.get("feed") or "live")
         for event_id in frame.get("removed") or []:
-            self.book.pop(str(event_id), None)
+            self.book.pop(self._book_key(feed, str(event_id)), None)
         for event_id, patch in (frame.get("events") or {}).items():
             event_id = str(event_id)
+            key = self._book_key(feed, event_id)
             if patch.get("new"):
-                ev = Event(head=patch.get("head") or {})
-                self.book[event_id] = ev
+                ev = Event(head=patch.get("head") or {}, feed=feed)
+                self.book[key] = ev
             else:
-                ev = self.book.setdefault(event_id, Event())
+                ev = self.book.setdefault(key, Event(feed=feed))
             if patch.get("head"):
                 ev.head.update(patch["head"])
             for row in patch.get("rows") or []:
@@ -143,19 +169,27 @@ class Worker:
             for removed in patch.get("removedRows") or []:
                 parts = str(removed).split()
                 if len(parts) == 3:
-                    ev.rows.pop(tuple(parts), None)
-            # A status applies to rows in this market; store by market id
-            # using changed rows or removed-row identities.
-            market_ids = {str(r.get("marketId")) for r in patch.get("rows") or []}
-            market_ids.update(str(str(x).split()[0]) for x in patch.get("removedRows") or [] if str(x).split())
+                    identity = (parts[0], parts[1], normalized_handicap(parts[2]))
+                    ev.rows.pop(identity, None)
+            # Provider status is market-scoped. On prematch CLOSED updates,
+            # the affected market rows commonly arrive in removedRows.
+            market_ids = {
+                str(r.get("marketId")) for r in patch.get("rows") or []
+                if isinstance(r, dict) and r.get("marketId") is not None
+            }
+            market_ids.update(
+                str(str(x).split()[0])
+                for x in patch.get("removedRows") or []
+                if str(x).split()
+            )
             if patch.get("status") is not None:
                 for mid in market_ids:
                     ev.statuses[mid] = str(patch["status"]).upper()
 
-    def selected_snapshot(self, selection: dict) -> tuple[str, str, str, float, float, str] | None:
+    def selected_snapshot(self, selection: dict) -> tuple[str, str, str, float, float, str, str] | None:
         a, b = selection["team_a"], selection["team_b"]
         matches = []
-        for event_id, ev in self.book.items():
+        for _book_key, ev in self.book.items():
             if norm(ev.head.get("sport")) != "cricket":
                 continue
             teams = {norm(ev.head.get("team1")), norm(ev.head.get("team2"))}
@@ -169,23 +203,38 @@ class Worker:
                 by_runner = {}
                 for row in rows:
                     runner = norm(row.get("runner"))
-                    if runner in {norm(a), norm(b)} and str(row.get("handicap", 0)) in {"0", "0.0"}:
+                    if runner in {norm(a), norm(b)} and normalized_handicap(row.get("handicap", 0)) == "0":
                         by_runner[runner] = row
-                # Refuse any market that is not exactly the two named team runners.
                 if set(by_runner) != {norm(a), norm(b)} or len(rows) != 2:
                     continue
                 va, vb = by_runner[norm(a)].get("matched"), by_runner[norm(b)].get("matched")
                 if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in (va, vb)):
                     continue
                 status = ev.statuses.get(market_id, "UNKNOWN")
-                matches.append((event_id, market_id, str(ev.head.get("tournament") or ""),
-                                 float(va), float(vb), status))
-        if len(matches) > 1:
+                matches.append((ev.feed, market_id, str(ev.head.get("tournament") or ""),
+                                 float(va), float(vb), status, ev.feed))
+        if not matches:
+            return None
+        # Prefer the in-play board once the fixture appears there. Until then,
+        # keep reporting from the prematch board instead of missing the fixture.
+        live_matches = [item for item in matches if item[0] == "live"]
+        preferred = live_matches if live_matches else [item for item in matches if item[0] == "prematch"]
+        if not preferred:
+            preferred = matches
+        if len(preferred) > 1:
             raise RuntimeError(f"Ambiguous exact fixture/market match for {a} v {b}; refusing to choose.")
-        return matches[0] if matches else None
+        feed, market_id, tournament, va, vb, status, _ = preferred[0]
+        # Keep the external event ID separate from the internal feed-scoped key.
+        event_id = next(
+            key.split(":", 1)[1] for key, ev in self.book.items()
+            if ev.feed == feed and norm(ev.head.get("team1")) in {norm(a), norm(b)}
+            and norm(ev.head.get("team2")) in {norm(a), norm(b)}
+            and any(str(row.get("marketId")) == market_id for row in ev.rows.values())
+        )
+        return (event_id, market_id, tournament, va, vb, status, feed)
 
     def format(self, selection: dict, values: tuple, baseline: tuple[float, float] | None) -> str:
-        event_id, market_id, tournament, va, vb, status = values
+        event_id, market_id, tournament, va, vb, status, feed = values
         a, b = selection["team_a"], selection["team_b"]
         if baseline is None:
             da = db = 0.0
@@ -195,7 +244,7 @@ class Worker:
             "🏏 CRICKET MATCH ODDS — MATCHED VOLUME\n"
             f"{a}: £{va:,.2f}  (change: +£{da:,.2f})\n"
             f"{b}: £{vb:,.2f}  (change: +£{db:,.2f})\n"
-            f"Market status: {status}\n"
+            f"Market status: {status} ({feed})\n"
             f"Tournament: {tournament or 'Not provided'}"
         )
 
@@ -208,17 +257,20 @@ class Worker:
             cur = self.selected_snapshot(selection)
             if cur is None:
                 continue
-            event_id, market_id, tournament, va, vb, status = cur
+            event_id, market_id, tournament, va, vb, status, feed = cur
             row = self.db.execute("SELECT message_id,last_a,last_b,baseline_a,baseline_b,last_report,closed FROM match_state WHERE fixture=?", (fixture,)).fetchone()
             if row and row[6]:
                 continue
             message_id, last_a, last_b, base_a, base_b, last_report, _closed = row or (None, None, None, None, None, None, 0)
-            closed = status == "CLOSED"
+            # A prematch market closing is not proof that the match itself
+            # has finished; the same fixture may now be published on the live feed.
+            closed = status == "CLOSED" and feed == "live"
             # Do not publish until the provider supplies authoritative market status.
             if status not in {"OPEN", "CLOSED"}:
                 continue
             due = message_id is None or closed or last_report is None or now - float(last_report) >= REPORT_SECONDS
             if due:
+                is_new_message = message_id is None
                 baseline = None if base_a is None or base_b is None else (float(base_a), float(base_b))
                 text = self.format(selection, cur, baseline)
                 if message_id is None:
@@ -234,7 +286,8 @@ class Worker:
                     baseline_b=excluded.last_b,last_report=excluded.last_report,status=excluded.status,closed=excluded.closed
                 """, (fixture,event_id,market_id,message_id,va,vb,va,vb,now,status,int(closed)))
                 self.db.commit()
-                LOG.info("Telegram %s for %s; status=%s", "sent" if row is None or message_id is None else "updated", fixture, status)
+                LOG.info("Telegram %s for %s; status=%s feed=%s",
+                         "sent" if is_new_message else "updated", fixture, status, feed)
             else:
                 self.db.execute("UPDATE match_state SET last_a=?,last_b=?,status=? WHERE fixture=?", (va,vb,status,fixture))
                 self.db.commit()
@@ -251,36 +304,41 @@ class Worker:
             await ws.send(json.dumps({"action":"authenticate","apiKey":os.environ["BETFAIR_ODDS_API_KEY"]}))
             authenticated = False
             subscribed = False
-            snapshot_seq = None
             async for raw in ws:
                 frame = json.loads(raw)
                 kind = frame.get("type")
                 if kind == "authenticated":
-                    if frame.get("ws_addon") is not True or "ws_live" not in (frame.get("capabilities") or []):
-                        raise RuntimeError("Account authenticated but live WebSocket entitlement is not active.")
+                    capabilities = set(frame.get("capabilities") or [])
+                    required = {"ws_live", "ws_prematch"}
+                    if frame.get("ws_addon") is not True or not required.issubset(capabilities):
+                        raise RuntimeError("Account must have both live and prematch WebSocket entitlements.")
                     authenticated = True
-                    await ws.send(json.dumps({"action":"subscribe","feeds":["live"],"sports":["cricket"],"mode":"delta"}))
+                    await ws.send(json.dumps({"action":"subscribe","feeds":["live","prematch"],"sports":["cricket"],"mode":"delta"}))
                 elif kind == "subscribed":
-                    subscribed = frame.get("feed") == "live"
-                    LOG.info("Subscribed to live cricket feed in delta mode.")
+                    subscribed = frame.get("feed")
+                    LOG.info("Subscribed to %s cricket feed in delta mode.", subscribed)
                 elif kind == "snapshot":
+                    feed = str(frame.get("feed") or "live")
                     seq = frame.get("seq")
-                    if seq is not None and snapshot_seq != seq:
-                        self.book.clear()
-                        snapshot_seq = seq
+                    previous_seq = self.snapshot_seq_by_feed.get(feed)
+                    if seq is None or previous_seq != seq:
+                        self.clear_feed(feed)
+                    self.snapshot_seq_by_feed[feed] = seq
                     self.apply_snapshot(frame)
-                    LOG.info("Received live snapshot chunk: events=%d book_events=%d final=%s",
-                             len(frame.get("liveMap") or {}), len(self.book), frame.get("final"))
+                    LOG.info("Received %s snapshot chunk: events=%d book_events=%d final=%s",
+                             feed, len(frame.get("liveMap") or {}), len(self.book), frame.get("final"))
                     if "final" not in frame or frame.get("final") is True:
                         self.last_frame = time.monotonic()
                         for selection in self.selections:
                             found = self.selected_snapshot(selection)
-                            LOG.info("Selected fixture snapshot check: %s v %s; matched_market=%s",
-                                     selection["team_a"], selection["team_b"], found is not None)
+                            LOG.info("Selected fixture check: %s v %s; matched_market=%s feed=%s",
+                                     selection["team_a"], selection["team_b"],
+                                     found is not None, found[-1] if found else "none")
                 elif kind == "delta":
                     self.apply_delta(frame)
-                    LOG.info("Received live delta: changed_events=%d removed_events=%d book_events=%d",
-                             len(frame.get("events") or {}), len(frame.get("removed") or []), len(self.book))
+                    feed = str(frame.get("feed") or "live")
+                    LOG.info("Received %s delta: changed_events=%d removed_events=%d book_events=%d",
+                             feed, len(frame.get("events") or {}), len(frame.get("removed") or []), len(self.book))
                     self.last_frame = time.monotonic()
                 elif kind == "ping":
                     self.last_frame = time.monotonic()
