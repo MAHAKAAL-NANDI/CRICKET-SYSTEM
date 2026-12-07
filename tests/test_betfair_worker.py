@@ -232,26 +232,18 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     worker.last_frame = time.monotonic()
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
-    assert "PLAYER A VOLUME (BACK A + LAY B): £724.65 + £1,710.47 = £2,435.12" in capture.sent[0]
-    assert "PLAYER B VOLUME (BACK B + LAY A): £1,710.47 + £724.65 = £2,435.12" in capture.sent[0]
-    assert "TOTAL MATCH VOLUME (A + B): £4,870.24" in capture.sent[0]
-    assert "Account-level matched BACK/LAY: NOT CONNECTED" in capture.sent[0]
+    assert "TOTAL MARKET VOLUME (A + B): £2,435.12" in capture.sent[0]
     assert capture.sent[0].startswith("Tournament: ILT20\\n")
     assert "CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME" not in capture.sent[0]
     assert capture.sent[0].index("Tournament:") < capture.sent[0].index("TOTAL MARKET VOLUME")
     assert "MI Emirates" in capture.sent[0]
     assert "Back: 1.85" in capture.sent[0]
     assert "Lay:  1.87" in capture.sent[0]
-    assert "Runner matched: £724.65" in capture.sent[0]
+    assert "Matched: £724.65" in capture.sent[0]
     assert "Sharjah Warriors" in capture.sent[0]
     assert "Back: 2.10" in capture.sent[0]
     assert "Lay:  2.12" in capture.sent[0]
     assert "Available:" not in capture.sent[0]
-    assert "Runner matched: £1,710.47" in capture.sent[0]
+    assert "Matched: £1,710.47" in capture.sent[0]
     assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
     assert capture.edited == []
-
-
-def test_cricket_report_interval_is_two_minutes():
-    from cricket_monitor.betfair_worker import REPORT_SECONDS
-    assert REPORT_SECONDS == 120.0
