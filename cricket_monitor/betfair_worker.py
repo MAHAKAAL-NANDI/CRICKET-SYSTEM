@@ -274,7 +274,8 @@ class Worker:
                                  normalize_ladder(row_a.get("backLadder")),
                                  normalize_ladder(row_a.get("layLadder")),
                                  normalize_ladder(row_b.get("backLadder")),
-                                 normalize_ladder(row_b.get("layLadder"))))
+                                 normalize_ladder(row_b.get("layLadder")),
+                                 str(row_a.get("runnerId")), str(row_b.get("runnerId"))))
         if not matches:
             return None
         # Prefer the in-play board once the fixture appears there. Until then,
@@ -288,11 +289,12 @@ class Worker:
         (feed, event_id, market_id, tournament, va, vb, status,
          a_back, a_back_size, a_lay, a_lay_size,
          b_back, b_back_size, b_lay, b_lay_size,
-         a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder) = preferred[0]
+         a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder,
+         runner_a_id, runner_b_id) = preferred[0]
         return (event_id, market_id, tournament, va, vb, status, feed,
                 a_back, a_back_size, a_lay, a_lay_size,
                 b_back, b_back_size, b_lay, b_lay_size,
-                str(by_runner[norm(a)].get("runnerId")), str(by_runner[norm(b)].get("runnerId")),
+                runner_a_id, runner_b_id,
                 a_back_ladder, a_lay_ladder, b_back_ladder, b_lay_ladder)
 
     @staticmethod
