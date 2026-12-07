@@ -98,7 +98,10 @@ class Event:
 
 
 def row_key(row: dict) -> tuple[str, str, str]:
-    return (str(row.get("marketId")), str(row.get("runnerId")), str(row.get("handicap", 0)))
+    handicap = str(row.get("handicap", 0)).strip()
+    if handicap in {"0.0", "-0.0"}:
+        handicap = "0"
+    return (str(row.get("marketId")), str(row.get("runnerId")), handicap)
 
 
 class Worker:
@@ -239,6 +242,9 @@ class Worker:
                 LOG.info("Market closed; stopped updates for %s", fixture)
 
     async def run_socket(self) -> None:
+        # Every reconnect starts from a clean book and waits for a fresh snapshot.
+        self.book.clear()
+        self.last_frame = time.monotonic()
         async with websockets.connect(WS_URL, open_timeout=15, close_timeout=5,
                                       ping_interval=20, ping_timeout=20,
                                       max_size=32 * 1024 * 1024) as ws:
