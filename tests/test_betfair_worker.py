@@ -233,7 +233,9 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
     assert "TOTAL MARKET VOLUME (A + B): £2,435.12" in capture.sent[0]
-    assert capture.sent[0].index("TOTAL MARKET VOLUME") < capture.sent[0].index("MI Emirates")
+    assert capture.sent[0].startswith("Tournament: ILT20\\n")
+    assert "CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME" not in capture.sent[0]
+    assert capture.sent[0].index("Tournament:") < capture.sent[0].index("TOTAL MARKET VOLUME")
     assert "MI Emirates" in capture.sent[0]
     assert "Back: 1.85" in capture.sent[0]
     assert "Lay:  1.87" in capture.sent[0]
