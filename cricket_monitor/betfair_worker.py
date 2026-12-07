@@ -8,6 +8,9 @@ import os
 import re
 import sqlite3
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -124,6 +127,7 @@ class Worker:
         self.last_frame = time.monotonic()
         self.last_sample = 0.0
         self.last_report: dict[str, float] = {}
+        self.graph_probed: set[tuple[str, str, str]] = set()
 
     @staticmethod
     def _book_key(feed: str, event_id: str) -> str:
@@ -236,7 +240,8 @@ class Worker:
          b_back, b_back_size, b_lay, b_lay_size) = preferred[0]
         return (event_id, market_id, tournament, va, vb, status, feed,
                 a_back, a_back_size, a_lay, a_lay_size,
-                b_back, b_back_size, b_lay, b_lay_size)
+                b_back, b_back_size, b_lay, b_lay_size,
+                str(by_runner[norm(a)].get("runnerId")), str(by_runner[norm(b)].get("runnerId")))
 
     @staticmethod
     def _display(value: Any, decimals: int = 2) -> str:
@@ -247,7 +252,7 @@ class Worker:
     def format(self, selection: dict, values: tuple, baseline: tuple[float, float] | None) -> str:
         (event_id, market_id, tournament, va, vb, status, feed,
          a_back, a_back_size, a_lay, a_lay_size,
-         b_back, b_back_size, b_lay, b_lay_size) = values
+         b_back, b_back_size, b_lay, b_lay_size) = values[:15]
         a, b = selection["team_a"], selection["team_b"]
         if baseline is None:
             da = db = 0.0
@@ -269,6 +274,48 @@ class Worker:
             f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
         )
 
+
+    @staticmethod
+    def _probe_betfair_graph(market_id: str, selection_id: str) -> tuple[int, str, int, str]:
+        query = urllib.parse.urlencode({
+            "marketId": market_id, "selectionId": selection_id,
+            "handicap": "0", "alt": "json",
+        })
+        url = "https://graphs.betfair.com/loadRunnerChart?" + query
+        request = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (compatible; CricketMarketMonitor/1.0)",
+            "Accept": "application/json,text/plain,*/*",
+        })
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                body = response.read(2_000_000)
+                content_type = response.headers.get("Content-Type", "")
+                try:
+                    parsed = json.loads(body.decode("utf-8"))
+                    shape = ",".join(parsed.keys()) if isinstance(parsed, dict) else type(parsed).__name__
+                except Exception:
+                    shape = "non_json"
+                return response.status, content_type, len(body), shape
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers.get("Content-Type", ""), 0, "http_error"
+        except Exception as exc:
+            return 0, type(exc).__name__, 0, str(exc)[:160]
+
+    async def probe_graphs_once(self, selection: dict, values: tuple) -> None:
+        market_id = str(values[1])
+        runner_ids = (str(values[15]), str(values[16]))
+        key = (market_id, runner_ids[0], runner_ids[1])
+        if key in self.graph_probed:
+            return
+        self.graph_probed.add(key)
+        LOG.info("Betfair graph probe starting: fixture=%s v %s marketId=%s teamA_selectionId=%s teamB_selectionId=%s",
+                 selection["team_a"], selection["team_b"], market_id, *runner_ids)
+        for team, selection_id in zip((selection["team_a"], selection["team_b"]), runner_ids):
+            result = await asyncio.to_thread(self._probe_betfair_graph, market_id, selection_id)
+            status_code, content_type, byte_count, shape = result
+            LOG.info("Betfair graph probe result: team=%s marketId=%s selectionId=%s http=%s content_type=%s bytes=%s response_shape=%s",
+                     team, market_id, selection_id, status_code, content_type, byte_count, shape)
+
     async def sample_and_report(self) -> None:
         now = time.time()
         if time.monotonic() - self.last_frame > MAX_STALE_SECONDS:
@@ -279,6 +326,7 @@ class Worker:
             if cur is None:
                 continue
             event_id, market_id, tournament, va, vb, status, feed = cur[:7]
+            await self.probe_graphs_once(selection, cur)
             row = self.db.execute("SELECT message_id,last_a,last_b,baseline_a,baseline_b,last_report,closed FROM match_state WHERE fixture=?", (fixture,)).fetchone()
             if row and row[6]:
                 continue
