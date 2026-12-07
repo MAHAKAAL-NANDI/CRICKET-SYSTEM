@@ -44,7 +44,7 @@ def test_exact_team_runner_volumes_are_separate_and_status_gated():
     )
     worker.book["event-1"] = ev
     result = worker.selected_snapshot(worker.selections[0])
-    assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN")
+    assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN", "live")
 
 
 def test_refuses_three_runner_or_ambiguous_match_odds_market():
@@ -82,3 +82,108 @@ def test_market_status_is_taken_from_delta_market_not_event_global():
     result = worker.selected_snapshot(worker.selections[0])
     assert result is not None
     assert result[-1] == "OPEN"
+
+
+
+def test_prematch_snapshot_is_kept_separate_and_selected_until_live_event_arrives():
+    worker = make_worker()
+    a = runner("MI Emirates", 1, 725.0, market="1.555")
+    b = runner("Sharjah Warriors", 2, 1710.0, market="1.555")
+    worker.apply_snapshot({
+        "type": "snapshot",
+        "feed": "prematch",
+        "liveMap": {
+            "prematch-event": {
+                "team1": "MI Emirates",
+                "team2": "Sharjah Warriors",
+                "sport": "cricket",
+                "tournament": "ILT20",
+                "markets": [a, b],
+            }
+        },
+    })
+    worker.apply_delta({
+        "type": "delta",
+        "feed": "prematch",
+        "events": {
+            "prematch-event": {
+                "rows": [a, b],
+                "status": "OPEN",
+            }
+        },
+        "removed": [],
+    })
+    result = worker.selected_snapshot(worker.selections[0])
+    assert result == (
+        "prematch-event", "1.555", "ILT20", 725.0, 1710.0, "OPEN", "prematch"
+    )
+    assert "prematch:prematch-event" in worker.book
+
+
+def test_live_market_takes_priority_over_prematch_copy():
+    worker = make_worker()
+    for feed, event_id, market_id, a_value, b_value in (
+        ("prematch", "event-pre", "1.555", 700.0, 1700.0),
+        ("live", "event-live", "1.777", 750.0, 1750.0),
+    ):
+        a = runner("MI Emirates", 1, a_value, market=market_id)
+        b = runner("Sharjah Warriors", 2, b_value, market=market_id)
+        worker.apply_snapshot({
+            "type": "snapshot",
+            "feed": feed,
+            "liveMap": {
+                event_id: {
+                    "team1": "MI Emirates",
+                    "team2": "Sharjah Warriors",
+                    "sport": "cricket",
+                    "markets": [a, b],
+                }
+            },
+        })
+        worker.apply_delta({
+            "type": "delta",
+            "feed": feed,
+            "events": {event_id: {"rows": [a, b], "status": "OPEN"}},
+            "removed": [],
+        })
+    result = worker.selected_snapshot(worker.selections[0])
+    assert result[0] == "event-live"
+    assert result[1] == "1.777"
+    assert result[3:5] == (750.0, 1750.0)
+    assert result[-1] == "live"
+
+
+def test_removed_rows_normalize_zero_handicap_and_preserve_market_status():
+    worker = make_worker()
+    a = runner("MI Emirates", 1, 10)
+    b = runner("Sharjah Warriors", 2, 20)
+    worker.apply_delta({
+        "type": "delta",
+        "feed": "prematch",
+        "events": {
+            "event-1": {
+                "new": True,
+                "head": {
+                    "team1": "MI Emirates",
+                    "team2": "Sharjah Warriors",
+                    "sport": "cricket",
+                },
+                "rows": [a, b],
+            }
+        },
+        "removed": [],
+    })
+    worker.apply_delta({
+        "type": "delta",
+        "feed": "prematch",
+        "events": {
+            "event-1": {
+                "removedRows": ["1.234 1 0.0", "1.234 2 0"],
+                "status": "CLOSED",
+            }
+        },
+        "removed": [],
+    })
+    ev = worker.book["prematch:event-1"]
+    assert ev.rows == {}
+    assert ev.statuses["1.234"] == "CLOSED"
