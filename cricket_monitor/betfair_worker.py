@@ -430,7 +430,8 @@ class Worker:
                    or now - float(last_report) >= REPORT_SECONDS)
             if due:
                 is_new_message = message_id is None
-                baseline = None if base_a is None or base_b is None else (float(base_a), float(base_b))
+                baseline = (None if live_started_now or base_a is None or base_b is None
+                            else (float(base_a), float(base_b)))
                 text = self.format(selection, cur, baseline)
                 # Send one notification when monitoring starts, then edit the
                 # same Telegram message for scheduled updates. This prevents
