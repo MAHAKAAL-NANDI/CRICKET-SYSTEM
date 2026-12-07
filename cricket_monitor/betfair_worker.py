@@ -297,10 +297,13 @@ class Worker:
                 is_new_message = message_id is None
                 baseline = None if base_a is None or base_b is None else (float(base_a), float(base_b))
                 text = self.format(selection, cur, baseline)
-                # Telegram edits do not generate a reliable push notification.
-                # Send a fresh message for every scheduled report so the user
-                # receives a notification with each five-minute volume update.
-                message_id = await asyncio.to_thread(self.telegram.send, text)
+                # Send one notification when monitoring starts, then edit the
+                # same Telegram message for scheduled updates. This prevents
+                # repeated push alerts while keeping the displayed figures current.
+                if message_id is None:
+                    message_id = await asyncio.to_thread(self.telegram.send, text)
+                else:
+                    await asyncio.to_thread(self.telegram.edit, int(message_id), text)
                 self.db.execute("""INSERT INTO match_state
                     (fixture,event_id,market_id,message_id,last_a,last_b,baseline_a,baseline_b,last_report,status,closed)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?)
