@@ -186,7 +186,7 @@ class Worker:
                 for mid in market_ids:
                     ev.statuses[mid] = str(patch["status"]).upper()
 
-    def selected_snapshot(self, selection: dict) -> tuple[str, str, str, float, float, str, str] | None:
+    def selected_snapshot(self, selection: dict) -> tuple | None:
         a, b = selection["team_a"], selection["team_b"]
         matches = []
         for book_key, ev in self.book.items():
@@ -212,8 +212,13 @@ class Worker:
                 if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in (va, vb)):
                     continue
                 status = ev.statuses.get(market_id, "UNKNOWN")
+                row_a, row_b = by_runner[norm(a)], by_runner[norm(b)]
                 matches.append((ev.feed, event_id, market_id, str(ev.head.get("tournament") or ""),
-                                 float(va), float(vb), status))
+                                 float(va), float(vb), status,
+                                 row_a.get("backOdds"), row_a.get("backSize"),
+                                 row_a.get("layOdds"), row_a.get("laySize"),
+                                 row_b.get("backOdds"), row_b.get("backSize"),
+                                 row_b.get("layOdds"), row_b.get("laySize")))
         if not matches:
             return None
         # Prefer the in-play board once the fixture appears there. Until then,
@@ -224,11 +229,23 @@ class Worker:
             preferred = matches
         if len(preferred) > 1:
             raise RuntimeError(f"Ambiguous exact fixture/market match for {a} v {b}; refusing to choose.")
-        feed, event_id, market_id, tournament, va, vb, status = preferred[0]
-        return (event_id, market_id, tournament, va, vb, status, feed)
+        (feed, event_id, market_id, tournament, va, vb, status,
+         a_back, a_back_size, a_lay, a_lay_size,
+         b_back, b_back_size, b_lay, b_lay_size) = preferred[0]
+        return (event_id, market_id, tournament, va, vb, status, feed,
+                a_back, a_back_size, a_lay, a_lay_size,
+                b_back, b_back_size, b_lay, b_lay_size)
+
+    @staticmethod
+    def _display(value: Any, decimals: int = 2) -> str:
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return "N/A"
+        return f"{value:,.{decimals}f}"
 
     def format(self, selection: dict, values: tuple, baseline: tuple[float, float] | None) -> str:
-        event_id, market_id, tournament, va, vb, status, feed = values
+        (event_id, market_id, tournament, va, vb, status, feed,
+         a_back, a_back_size, a_lay, a_lay_size,
+         b_back, b_back_size, b_lay, b_lay_size) = values
         a, b = selection["team_a"], selection["team_b"]
         if baseline is None:
             da = db = 0.0
@@ -251,7 +268,7 @@ class Worker:
             cur = self.selected_snapshot(selection)
             if cur is None:
                 continue
-            event_id, market_id, tournament, va, vb, status, feed = cur
+            event_id, market_id, tournament, va, vb, status, feed = cur[:7]
             row = self.db.execute("SELECT message_id,last_a,last_b,baseline_a,baseline_b,last_report,closed FROM match_state WHERE fixture=?", (fixture,)).fetchone()
             if row and row[6]:
                 continue
