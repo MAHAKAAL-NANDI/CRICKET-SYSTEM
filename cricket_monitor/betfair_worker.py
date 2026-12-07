@@ -523,10 +523,82 @@ class Worker:
                 await self.sample_and_report()
 
 
+def _vexora_shape(value: Any, depth: int = 0) -> dict:
+    """Return field names and nested object shape only; never log credentials or full payloads."""
+    if depth > 3:
+        return {"type": type(value).__name__}
+    if isinstance(value, dict):
+        return {str(k): _vexora_shape(v, depth + 1) for k, v in list(value.items())[:40]}
+    if isinstance(value, list):
+        return {"type": "array", "count": len(value),
+                "item": _vexora_shape(value[0], depth + 1) if value else None}
+    return {"type": type(value).__name__}
+
+
+def _vexora_get(path: str, api_key: str) -> tuple[int, Any]:
+    url = "https://betfair.vexoranetworks.com/sandbox/v1/" + path.lstrip("/")
+    request = urllib.request.Request(url, headers={
+        "X-API-Key": api_key,
+        "Accept": "application/json",
+        "User-Agent": "CricketMarketMonitor/1.0 sandbox-read-only-probe",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read(4_000_000)
+            try:
+                return response.status, json.loads(raw.decode("utf-8"))
+            except Exception:
+                return response.status, {"_non_json_bytes": len(raw)}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read(64_000)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            body = {"message": raw.decode("utf-8", errors="replace")[:500]}
+        return exc.code, body
+    except Exception as exc:
+        return 0, {"_transport_error": type(exc).__name__, "message": str(exc)[:240]}
+
+
+async def probe_vexora_sandbox_once() -> None:
+    """Exercise only Vexora's sandbox with GET requests; never touch live endpoints."""
+    api_key = os.getenv("VEXORA_SANDBOX_API_KEY")
+    if not api_key:
+        LOG.info("Vexora sandbox probe skipped: VEXORA_SANDBOX_API_KEY is not configured.")
+        return
+    LOG.info("VEXORA_SANDBOX_PROBE starting: read-only GET checks; key value withheld.")
+    for endpoint in ("sports", "inplay", "usage"):
+        status, payload = await asyncio.to_thread(_vexora_get, endpoint, api_key)
+        if isinstance(payload, dict):
+            envelope_keys = sorted(payload.keys())
+            data = payload.get("data")
+            if isinstance(data, list):
+                sample_shape = _vexora_shape(data[0]) if data else {"type": "array", "count": 0}
+            elif data is not None:
+                sample_shape = _vexora_shape(data)
+            else:
+                sample_shape = None
+            error = payload.get("error")
+            error_summary = None
+            if isinstance(error, dict):
+                error_summary = {
+                    "code": str(error.get("code", ""))[:100],
+                    "message": str(error.get("message", ""))[:240],
+                }
+            LOG.info("VEXORA_SANDBOX_PROBE endpoint=%s http=%s envelope_keys=%s data_shape=%s error=%s",
+                     endpoint, status, envelope_keys, json.dumps(sample_shape, separators=(",", ":"))[:3000],
+                     json.dumps(error_summary, separators=(",", ":")) if error_summary else "none")
+        else:
+            LOG.info("VEXORA_SANDBOX_PROBE endpoint=%s http=%s response_type=%s",
+                     endpoint, status, type(payload).__name__)
+    LOG.info("VEXORA_SANDBOX_PROBE finished: inspect endpoint status and schema; no production calculations changed.")
+
+
 async def main() -> None:
     logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     selections = load_selections()
+    await probe_vexora_sandbox_once()
     if not selections:
         raise RuntimeError("No operator-selected matches configured; refusing auto-add.")
     for name in ("BETFAIR_ODDS_API_KEY","CRICKET_TELEGRAM_BOT_TOKEN"):
