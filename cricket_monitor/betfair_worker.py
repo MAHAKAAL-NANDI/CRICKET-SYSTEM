@@ -334,6 +334,12 @@ class Worker:
                     LOG.info("Received %s delta: changed_events=%d removed_events=%d book_events=%d",
                              feed, len(frame.get("events") or {}), len(frame.get("removed") or []), len(self.book))
                     self.last_frame = time.monotonic()
+                    for selection in self.selections:
+                        found = self.selected_snapshot(selection)
+                        LOG.info("Selected fixture delta check: %s v %s; matched_market=%s status=%s feed=%s",
+                                 selection["team_a"], selection["team_b"],
+                                 found is not None, found[-2] if found else "none",
+                                 found[-1] if found else "none")
                 elif kind == "ping":
                     self.last_frame = time.monotonic()
                     await ws.send(json.dumps({"action":"pong"}))
