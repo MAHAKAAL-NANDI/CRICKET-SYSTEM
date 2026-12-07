@@ -259,8 +259,11 @@ class Worker:
             # A prematch market closing is not proof that the match itself
             # has finished; the same fixture may now be published on the live feed.
             closed = status == "CLOSED" and feed == "live"
-            # Do not publish until the provider supplies authoritative market status.
-            if status not in {"OPEN", "CLOSED"}:
+            # Live reports require authoritative market status. A fresh
+            # prematch board snapshot may not carry status until that market
+            # next changes; its runner matched values are still valid source
+            # data, so publish them with UNKNOWN explicitly labelled.
+            if status not in {"OPEN", "CLOSED"} and not (feed == "prematch" and status == "UNKNOWN"):
                 continue
             due = message_id is None or closed or last_report is None or now - float(last_report) >= REPORT_SECONDS
             if due:
