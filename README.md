@@ -63,7 +63,7 @@ The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and 
 
 The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to the configured `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
 
-**Deployment is not complete yet:** Railway's GitHub App currently cannot read this private repository. Grant Railway App access to this repository, then deploy the worker, attach the volume, add the two secrets, and pass a real live end-to-end Telegram test. Until then the monitor is not running.
+**Deployment status (2026-12-07):** The continuous Railway worker, persistent `/data` volume, and required variables are configured. The latest code deployment completed successfully. Runtime authentication is currently blocked because the provider WebSocket returns `invalid_key`; the worker is retrying, but live data capture and Telegram updates cannot be considered operational until the provider key is refreshed and a successful WebSocket authentication is verified.
 
 
 ## Live ladder and calculation trial
