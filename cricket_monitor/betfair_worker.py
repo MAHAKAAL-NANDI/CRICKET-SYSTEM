@@ -81,13 +81,13 @@ class Telegram:
 
     def send(self, text: str) -> int:
         return int(self.call("sendMessage", {
-            "chat_id": self.chat_id, "text": text, "disable_web_page_preview": True
+            "chat_id": self.chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True
         })["message_id"])
 
     def edit(self, message_id: int, text: str) -> None:
         self.call("editMessageText", {
             "chat_id": self.chat_id, "message_id": message_id,
-            "text": text, "disable_web_page_preview": True
+            "text": text, "parse_mode": "HTML", "disable_web_page_preview": True
         })
 
 
@@ -260,11 +260,11 @@ class Worker:
             f"{a}\n"
             f"  Back: {self._display(a_back)}\n"
             f"  Lay:  {self._display(a_lay)}\n"
-            f"  🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})\n"
+            f"  <b>🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})</b>\n"
             f"{b}\n"
             f"  Back: {self._display(b_back)}\n"
             f"  Lay:  {self._display(b_lay)}\n"
-            f"  🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n"
+            f"  <b>🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})</b>\n"
             f"Market status: {status} ({feed})\n"
             f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
         )
