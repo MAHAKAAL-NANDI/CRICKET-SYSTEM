@@ -1,4 +1,6 @@
+import asyncio
 import sqlite3
+import time
 
 from cricket_monitor.betfair_worker import Event, Worker, row_key
 
@@ -188,3 +190,44 @@ def test_removed_rows_normalize_zero_handicap_and_preserve_market_status():
     ev = worker.book["prematch:event-1"]
     assert ev.rows == {}
     assert ev.statuses["1.234"] == "CLOSED"
+
+
+
+def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta():
+    class TelegramCapture:
+        def __init__(self):
+            self.sent = []
+            self.edited = []
+
+        def send(self, text):
+            self.sent.append(text)
+            return 77
+
+        def edit(self, message_id, text):
+            self.edited.append((message_id, text))
+
+    worker = make_worker()
+    capture = TelegramCapture()
+    worker.telegram = capture
+    a = runner("MI Emirates", 1, 724.65, market="1.555")
+    b = runner("Sharjah Warriors", 2, 1710.47, market="1.555")
+    worker.apply_snapshot({
+        "type": "snapshot",
+        "feed": "prematch",
+        "liveMap": {
+            "event-pre": {
+                "team1": "MI Emirates",
+                "team2": "Sharjah Warriors",
+                "sport": "cricket",
+                "tournament": "ILT20",
+                "markets": [a, b],
+            }
+        },
+    })
+    worker.last_frame = time.monotonic()
+    asyncio.run(worker.sample_and_report())
+    assert len(capture.sent) == 1
+    assert "MI Emirates: £724.65" in capture.sent[0]
+    assert "Sharjah Warriors: £1,710.47" in capture.sent[0]
+    assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
+    assert capture.edited == []
