@@ -63,7 +63,7 @@ def init_db() -> sqlite3.Connection:
 class Telegram:
     def __init__(self):
         self.token = os.environ["CRICKET_TELEGRAM_BOT_TOKEN"]
-        self.chat_id = os.environ["CRICKET_TELEGRAM_CHAT_ID"]
+        self.chat_id = os.getenv("CRICKET_TELEGRAM_CHAT_ID", "1834313082")
 
     def call(self, method: str, payload: dict) -> dict:
         import urllib.request
@@ -197,8 +197,8 @@ class Worker:
         )
 
     async def sample_and_report(self) -> None:
-        now = time.monotonic()
-        if now - self.last_frame > MAX_STALE_SECONDS:
+        now = time.time()
+        if time.monotonic() - self.last_frame > MAX_STALE_SECONDS:
             raise RuntimeError("Live feed stale: no WebSocket frame received within 45 seconds.")
         for selection in self.selections:
             fixture = " v ".join(sorted((norm(selection["team_a"]), norm(selection["team_b"]))))
@@ -288,7 +288,7 @@ async def main() -> None:
     selections = load_selections()
     if not selections:
         raise RuntimeError("No operator-selected matches configured; refusing auto-add.")
-    for name in ("BETFAIR_ODDS_API_KEY","CRICKET_TELEGRAM_BOT_TOKEN","CRICKET_TELEGRAM_CHAT_ID"):
+    for name in ("BETFAIR_ODDS_API_KEY","CRICKET_TELEGRAM_BOT_TOKEN"):
         if not os.getenv(name):
             raise RuntimeError(f"Missing required environment variable: {name}")
     db = init_db()
