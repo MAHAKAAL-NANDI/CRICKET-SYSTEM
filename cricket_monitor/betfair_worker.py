@@ -189,7 +189,8 @@ class Worker:
     def selected_snapshot(self, selection: dict) -> tuple[str, str, str, float, float, str, str] | None:
         a, b = selection["team_a"], selection["team_b"]
         matches = []
-        for _book_key, ev in self.book.items():
+        for book_key, ev in self.book.items():
+            event_id = book_key.split(":", 1)[1] if ":" in book_key else book_key
             if norm(ev.head.get("sport")) != "cricket":
                 continue
             teams = {norm(ev.head.get("team1")), norm(ev.head.get("team2"))}
@@ -211,8 +212,8 @@ class Worker:
                 if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in (va, vb)):
                     continue
                 status = ev.statuses.get(market_id, "UNKNOWN")
-                matches.append((ev.feed, market_id, str(ev.head.get("tournament") or ""),
-                                 float(va), float(vb), status, ev.feed))
+                matches.append((ev.feed, event_id, market_id, str(ev.head.get("tournament") or ""),
+                                 float(va), float(vb), status))
         if not matches:
             return None
         # Prefer the in-play board once the fixture appears there. Until then,
@@ -223,14 +224,7 @@ class Worker:
             preferred = matches
         if len(preferred) > 1:
             raise RuntimeError(f"Ambiguous exact fixture/market match for {a} v {b}; refusing to choose.")
-        feed, market_id, tournament, va, vb, status, _ = preferred[0]
-        # Keep the external event ID separate from the internal feed-scoped key.
-        event_id = next(
-            key.split(":", 1)[1] for key, ev in self.book.items()
-            if ev.feed == feed and norm(ev.head.get("team1")) in {norm(a), norm(b)}
-            and norm(ev.head.get("team2")) in {norm(a), norm(b)}
-            and any(str(row.get("marketId")) == market_id for row in ev.rows.values())
-        )
+        feed, event_id, market_id, tournament, va, vb, status = preferred[0]
         return (event_id, market_id, tournament, va, vb, status, feed)
 
     def format(self, selection: dict, values: tuple, baseline: tuple[float, float] | None) -> str:
