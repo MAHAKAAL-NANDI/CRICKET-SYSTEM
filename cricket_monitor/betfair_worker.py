@@ -563,6 +563,9 @@ def _vexora_get(path: str, api_key: str) -> tuple[int, Any]:
 async def probe_vexora_sandbox_once() -> None:
     """Exercise only Vexora's sandbox with GET requests; never touch live endpoints."""
     api_key = os.getenv("VEXORA_SANDBOX_API_KEY")
+    if os.getenv("VEXORA_SANDBOX_PROBE") != "1":
+        LOG.info("Vexora sandbox probe skipped: set VEXORA_SANDBOX_PROBE=1 to run an explicit diagnostic.")
+        return
     if not api_key:
         LOG.info("Vexora sandbox probe skipped: VEXORA_SANDBOX_API_KEY is not configured.")
         return
