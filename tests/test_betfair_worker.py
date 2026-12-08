@@ -123,7 +123,7 @@ def test_prematch_snapshot_is_kept_separate_and_selected_until_live_event_arrive
     result = worker.selected_snapshot(worker.selections[0])
     assert result == (
         "prematch-event", "1.555", "ILT20", 725.0, 1710.0, "OPEN", "prematch",
-        1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0
+        1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0, "1", "2", [], [], [], []
     )
     assert "prematch:prematch-event" in worker.book
 
