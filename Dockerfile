@@ -1,8 +1,7 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY cricket_monitor ./cricket_monitor
-COPY config ./config
-CMD ["python", "-m", "cricket_monitor.betfair_worker"]
+RUN python -m pip install --no-cache-dir "websocket-client>=1.8,<2"
+COPY scripts/odds_api_readonly_probe.py ./odds_api_readonly_probe.py
+COPY scripts/odds_api_validation_service.py ./odds_api_validation_service.py
+CMD ["python", "odds_api_validation_service.py"]
