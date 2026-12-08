@@ -261,7 +261,7 @@ def format_report(selection, snap, prior):
         f"{b}\n"
         f"  <b>BACK:</b> {fmt_levels(snap['b_back'])}\n"
         f"  <b>LAY:</b> {fmt_levels(snap['b_lay'])}\n"
-        f"  <b>🔴 Matched: £{snap['team_b']:,.2f}  (change: +£{db:,.2f})</b>\n"
+        f"  🔴 Matched: £{snap['team_b']:,.2f}  (change: +£{db:,.2f})\n"
         f"Last update: {stamp}\n"
     )
 
