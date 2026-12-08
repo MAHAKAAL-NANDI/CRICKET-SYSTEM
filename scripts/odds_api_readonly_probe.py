@@ -1,6 +1,6 @@
-"""Read-only Odds-API.net Betfair in-play cricket order-book probe.
+"""Read-only Odds-API.net Betfair pre-match cricket order-book probe.
 
-Uses the documented Betfair in-play event catalogue and multiplexed order-book
+Uses the documented Betfair pre-match event catalogue and multiplexed order-book
 WebSocket. It never places bets, changes orders, or sends Telegram messages.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ WS_BASE = "wss://api.odds-api.net/v1/exchange/orderbooks/ws"
 API_KEY = os.getenv("ODDS_API_KEY", "").strip()
 HTTP_TIMEOUT = 20
 WS_READ_SECONDS = 15
-MAX_EVENTS = 5
+MAX_EVENTS = 50
 
 
 class ProbeError(RuntimeError):
@@ -140,31 +140,31 @@ def main() -> int:
         print("PROBE_RESULT=BLOCKED_MISSING_ODDS_API_KEY")
         return 2
 
-    # Use the dedicated native Betfair in-play catalogue. Each row carries the
+    # Use the dedicated native Betfair pre-match catalogue. Each row carries the
     # opaque Match Odds market ID intended for the multiplexed WebSocket.
     status, payload, headers = get(
         "/exchange/betfair/events",
-        {"sport": "cricket", "in_play": "true", "limit": 50},
+        {"sport": "cricket", "in_play": "false", "limit": 50},
     )
     if status != 200:
-        print("BETFAIR_IN_PLAY_DISCOVERY=" + json.dumps(safe_error(status, payload, headers)))
+        print("BETFAIR_PREMATCH_DISCOVERY=" + json.dumps(safe_error(status, payload, headers)))
         result = "INVALID_API_KEY" if status == 401 else (
-            "BETFAIR_IN_PLAY_ACCESS_DENIED" if status == 403 else "BETFAIR_IN_PLAY_DISCOVERY_FAILED"
+            "BETFAIR_PREMATCH_ACCESS_DENIED" if status == 403 else "BETFAIR_PREMATCH_DISCOVERY_FAILED"
         )
         print("PROBE_RESULT=" + result)
         return 1
 
     events = payload.get("items") or []
-    print("DISCOVERY_SOURCE=betfair_native_in_play_catalogue")
-    print("LIVE_CRICKET_EVENT_COUNT=" + str(len(events)))
+    print("DISCOVERY_SOURCE=betfair_native_prematch_catalogue")
+    print("PREMATCH_CRICKET_EVENT_COUNT=" + str(len(events)))
     print("CATALOGUE_STALE=" + str(payload.get("stale")))
     print("CATALOGUE_SOURCE_AGE_SECONDS=" + str(payload.get("source_age_seconds")))
     eligible = [
         row for row in events
         if isinstance(row, dict) and row.get("match_odds_market_id")
     ][:MAX_EVENTS]
-    print("LIVE_MATCH_ODDS_MARKETS_WITH_IDS=" + str(len(eligible)))
-    print("LIVE_EVENT_SAMPLE=" + json.dumps([
+    print("PREMATCH_MATCH_ODDS_MARKETS_WITH_IDS=" + str(len(eligible)))
+    print("PREMATCH_EVENT_SAMPLE=" + json.dumps([
         {
             "event": row.get("event_name"),
             "competition": row.get("competition_name"),
@@ -176,7 +176,7 @@ def main() -> int:
     ], ensure_ascii=True))
 
     if not eligible:
-        print("PROBE_RESULT=NO_LIVE_CRICKET_MATCH_ODDS_MARKET_ID")
+        print("PROBE_RESULT=NO_PREMATCH_CRICKET_MATCH_ODDS_MARKET_ID")
         return 1
 
     try:
@@ -271,18 +271,18 @@ def main() -> int:
 
     valid = [
         sample for sample in samples
-        if sample.get("in_play") is True
+        if sample.get("in_play") is False
         and str(sample.get("status") or "").casefold() == "open"
         and sample.get("currency")
         and len(sample.get("selections") or []) >= 2
         and all(row.get("matched_or_traded_volume") is not None for row in sample["selections"])
     ]
     if valid:
-        print("PROBE_RESULT=PASS_LIVE_CRICKET_MATCH_ODDS_WITH_RUNNER_VOLUME")
+        print("PROBE_RESULT=PASS_PREMATCH_CRICKET_MATCH_ODDS_WITH_RUNNER_VOLUME")
         print("NOTE=Runner volume comes only from explicit traded/matched fields or traded_volume_by_price. Available BACK/LAY size is liquidity, not matched volume.")
         return 0
     if samples:
-        print("PROBE_RESULT=ORDERBOOK_RECEIVED_BUT_RUNNER_VOLUME_OR_LIVE_STATE_INCOMPLETE")
+        print("PROBE_RESULT=ORDERBOOK_RECEIVED_BUT_RUNNER_VOLUME_OR_PREMATCH_STATE_INCOMPLETE")
         return 1
     if any(t in {"subscribed", "heartbeat"} for t in message_types):
         print("PROBE_RESULT=WEBSOCKET_CONNECTED_BUT_NO_ORDERBOOK_IMAGE")
