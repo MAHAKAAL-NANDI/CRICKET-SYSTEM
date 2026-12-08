@@ -185,6 +185,11 @@ def init_db():
 
 class Telegram:
     def __init__(self):
+        self.dry_run = os.getenv("ODDS_API_DRY_RUN") == "1"
+        if self.dry_run:
+            self.token = ""
+            self.chat_id = "dry-run"
+            return
         self.token = os.environ["CRICKET_TELEGRAM_BOT_TOKEN"]
         self.chat_id = os.getenv("CRICKET_TELEGRAM_CHAT_ID", "1834313082")
     def call(self, method, payload):
@@ -198,10 +203,16 @@ class Telegram:
             raise RuntimeError(f"Telegram {method} returned an unsuccessful response.")
         return result["result"]
     def send(self, message):
+        if self.dry_run:
+            LOG.info("DRY_RUN_TELEGRAM_NEW_MESSAGE\\n%s", message)
+            return 1
         return int(self.call("sendMessage", {
             "chat_id": self.chat_id, "text": message, "parse_mode": "HTML",
             "disable_web_page_preview": True})["message_id"])
     def edit(self, message_id, message):
+        if self.dry_run:
+            LOG.info("DRY_RUN_TELEGRAM_EDIT_MESSAGE\\n%s", message)
+            return
         self.call("editMessageText", {
             "chat_id": self.chat_id, "message_id": message_id,
             "text": message, "parse_mode": "HTML", "disable_web_page_preview": True})
@@ -271,7 +282,8 @@ def main():
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     selections = load_selections()
-    for name in ("ODDS_API_KEY", "CRICKET_TELEGRAM_BOT_TOKEN"):
+    required = ("ODDS_API_KEY",) if os.getenv("ODDS_API_DRY_RUN") == "1" else ("ODDS_API_KEY", "CRICKET_TELEGRAM_BOT_TOKEN")
+    for name in required:
         if not os.getenv(name):
             raise RuntimeError(f"Missing required environment variable: {name}")
     db, telegram = init_db(), Telegram()
