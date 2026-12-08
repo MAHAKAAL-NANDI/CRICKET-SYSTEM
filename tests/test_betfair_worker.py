@@ -50,7 +50,7 @@ def test_exact_team_runner_volumes_are_separate_and_status_gated():
     worker.book["event-1"] = ev
     result = worker.selected_snapshot(worker.selections[0])
     assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN", "live",
-                    1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0)
+                    1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0, "1", "2", [], [], [], [])
 
 
 def test_refuses_three_runner_or_ambiguous_match_odds_market():
@@ -123,7 +123,7 @@ def test_prematch_snapshot_is_kept_separate_and_selected_until_live_event_arrive
     result = worker.selected_snapshot(worker.selections[0])
     assert result == (
         "prematch-event", "1.555", "ILT20", 725.0, 1710.0, "OPEN", "prematch",
-        1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0
+        1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0, "1", "2", [], [], [], []
     )
     assert "prematch:prematch-event" in worker.book
 
@@ -232,18 +232,13 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     worker.last_frame = time.monotonic()
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
-    assert "TOTAL MARKET VOLUME (A + B): £2,435.12" in capture.sent[0]
-    assert capture.sent[0].startswith("Tournament: ILT20\\n")
-    assert "CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME" not in capture.sent[0]
-    assert capture.sent[0].index("Tournament:") < capture.sent[0].index("TOTAL MARKET VOLUME")
-    assert "MI Emirates" in capture.sent[0]
-    assert "Back: 1.85" in capture.sent[0]
-    assert "Lay:  1.87" in capture.sent[0]
-    assert "Matched: £724.65" in capture.sent[0]
-    assert "Sharjah Warriors" in capture.sent[0]
-    assert "Back: 2.10" in capture.sent[0]
-    assert "Lay:  2.12" in capture.sent[0]
-    assert "Available:" not in capture.sent[0]
-    assert "Matched: £1,710.47" in capture.sent[0]
-    assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
+    message = capture.sent[0]
+    assert message.startswith("Tournament: ILT20\nTOTAL VOLUME  = £2,435.12\n\n")
+    assert "MI Emirates\n  <b>BACK:</b> 1.85\n  <b>LAY:</b> 1.87\n  🔴 Matched: £724.65  (change: +£0.00)" in message
+    assert "Sharjah Warriors\n  <b>BACK:</b> 2.10\n  <b>LAY:</b> 2.12\n  🔴 Matched: £1,710.47  (change: +£0.00)" in message
+    assert "PAIRED AVAILABLE LIQUIDITY" not in message
+    assert "Market status:" not in message
+    assert "Available:" not in message
+    assert "Last update: " in message
+    assert message.rstrip().endswith("IST")
     assert capture.edited == []
