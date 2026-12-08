@@ -98,6 +98,26 @@ def get_event(selection):
         return found[0]
     return found[0] if found else (None, None)
 
+def get_market_metadata(event_id):
+    status, body, _ = request_json(
+        f"/events/{urllib.parse.quote(event_id, safe='')}/exchange/markets",
+        {"exchange": "betfair", "market_types": "MATCH_ODDS", "refresh": "true"}
+    )
+    if status != 200 or not isinstance(body, dict):
+        return {}
+    candidates = [
+        market for market in (body.get("markets") or [])
+        if str(market.get("market_key") or "").casefold() == "moneyline"
+        and len(market.get("runners") or []) == 2
+    ]
+    if len(candidates) != 1:
+        return {}
+    market = candidates[0]
+    return {
+        "competition_name": market.get("competition_name") or "",
+        "market_id": market.get("market_id") or "",
+    }
+
 def parse_levels(raw):
     result = []
     if not isinstance(raw, list):
@@ -248,10 +268,13 @@ def run_cycle(db, telegram, selections):
         if not event_id:
             LOG.info("Selected fixture not yet in Odds API event catalogue: %s", fixture)
             continue
+        market_meta = get_market_metadata(event_id)
         snap = snapshot_for(selection, event_id)
-        if snap is not None and not snap.get("tournament"):
-            snap["tournament"] = (event.get("competition_name") or event.get("competition")
+        if snap is not None:
+            snap["tournament"] = (snap.get("tournament") or market_meta.get("competition_name")
+                                  or event.get("competition_name") or event.get("competition")
                                   or event.get("league") or event.get("tournament") or "")
+            snap["market_id"] = snap.get("market_id") or market_meta.get("market_id")
         if snap is None:
             LOG.info("No unique two-runner Match Odds snapshot yet: %s", fixture)
             continue
