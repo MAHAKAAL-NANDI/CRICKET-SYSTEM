@@ -232,18 +232,12 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     worker.last_frame = time.monotonic()
     asyncio.run(worker.sample_and_report())
     assert len(capture.sent) == 1
-    assert "TOTAL MARKET VOLUME (A + B): £2,435.12" in capture.sent[0]
-    assert capture.sent[0].startswith("Tournament: ILT20\\n")
-    assert "CRICKET MATCH ODDS — LIVE PRICES & MATCHED VOLUME" not in capture.sent[0]
-    assert capture.sent[0].index("Tournament:") < capture.sent[0].index("TOTAL MARKET VOLUME")
-    assert "MI Emirates" in capture.sent[0]
-    assert "Back: 1.85" in capture.sent[0]
-    assert "Lay:  1.87" in capture.sent[0]
-    assert "Matched: £724.65" in capture.sent[0]
-    assert "Sharjah Warriors" in capture.sent[0]
-    assert "Back: 2.10" in capture.sent[0]
-    assert "Lay:  2.12" in capture.sent[0]
-    assert "Available:" not in capture.sent[0]
-    assert "Matched: £1,710.47" in capture.sent[0]
-    assert "Market status: UNKNOWN (prematch)" in capture.sent[0]
-    assert capture.edited == []
+    message = capture.sent[0]
+    assert message.startswith("Tournament: ILT20\\nTOTAL VOLUME  = £2,435.12\\n\\n")
+    assert "MI Emirates\\n  <b>BACK:</b> 1.85\\n  <b>LAY:</b> 1.87\\n  🔴 Matched: £724.65  (change: +£0.00)" in message
+    assert "Sharjah Warriors\\n  <b>BACK:</b> 2.10\\n  <b>LAY:</b> 2.12\\n  🔴 Matched: £1,710.47  (change: +£0.00)" in message
+    assert "PAIRED AVAILABLE LIQUIDITY" not in message
+    assert "Market status:" not in message
+    assert "Available:" not in message
+    assert "Last update: " in message
+    assert message.rstrip().endswith("IST")    assert capture.edited == []
