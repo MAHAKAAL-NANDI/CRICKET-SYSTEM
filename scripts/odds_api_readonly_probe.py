@@ -73,12 +73,7 @@ def main():
             chosen.append(ev)
     if not chosen:
         print("TARGET_FIXTURE_FOUND=False")
-        print("UPCOMING_CRICKET_EVENT_SAMPLE=" + json.dumps([
-            {"event_id": e.get("event_id") or e.get("id"),
-             "name": e.get("event_name") or e.get("name"),
-             "start_time": e.get("start_time"), "live_status": e.get("live_status")}
-            for e in events[:20]
-        ], ensure_ascii=True))
+        print("UPCOMING_CRICKET_EVENT_SAMPLE=" + json.dumps(events[:10], ensure_ascii=True))
         print("PROBE_RESULT=TARGET_PREMATCH_FIXTURE_NOT_IN_EVENT_CATALOGUE")
         return 1
 
