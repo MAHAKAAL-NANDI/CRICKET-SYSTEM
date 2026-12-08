@@ -327,7 +327,7 @@ def main():
             run_cycle(db, telegram, selections)
         except Exception as exc:
             # Log exception type only; never leak request URLs, credentials or Telegram token.
-            LOG.error("Polling cycle failed safely: %s", type(exc).__name__)
+            LOG.error("Polling cycle failed safely: %s: %s", type(exc).__name__, str(exc)[:240])
         time.sleep(POLL_SECONDS)
 
 if __name__ == "__main__":
