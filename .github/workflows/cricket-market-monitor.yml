@@ -33,7 +33,7 @@ jobs:
           python-version: "3.12"
       - name: Run unit tests
         run: |
-          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check -r requirements.txt pytest
           python -m pytest -q
       - name: Check selection and production verification gates
         id: selection
