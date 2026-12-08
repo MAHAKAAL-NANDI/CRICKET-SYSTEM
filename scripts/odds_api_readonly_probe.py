@@ -100,9 +100,10 @@ def main():
             }))
             continue
         books = snap.get("items") or []
-        match_odds = [b for b in books if
-            "match odds" in str(b.get("market_name") or "").casefold()
-            or str(b.get("market_key") or "").casefold() in {"moneyline", "match_odds", "match odds"}]
+        # Only the two-runner Match Odds market; exclude Match Odds Including Tie.
+        match_odds = [b for b in books
+                      if str(b.get("market_key") or "").casefold() == "moneyline"
+                      and len(b.get("selections") or []) == 2]
         for book in match_odds:
             runners = []
             for sel in book.get("selections") or []:
@@ -115,7 +116,7 @@ def main():
                     "lay": (sel.get("available_to_lay") or [])[:3]
                 })
             samples.append({
-                "event": ev.get("event_name") or ev.get("name"),
+                "event": (ev.get("home_team") or "") + " v " + (ev.get("away_team") or ""),
                 "start_time": ev.get("start_time"),
                 "event_id": event_id,
                 "market_name": book.get("market_name"),
@@ -128,10 +129,12 @@ def main():
             })
 
     print("PREMATCH_MATCH_ODDS_SAMPLES=" + json.dumps(samples, ensure_ascii=True))
-    valid = [s for s in samples if s.get("in_play") is False
+    valid = [s for s in samples if s.get("market_key") == "moneyline"
+        and s.get("in_play") is False
         and str(s.get("status") or "").casefold() == "open"
-        and s.get("currency") and len(s.get("selections") or []) >= 2
-        and all(x.get("matched_or_traded_volume") is not None for x in s["selections"])]
+        and s.get("currency") == "GBP" and len(s.get("selections") or []) == 2
+        and all(x.get("matched_or_traded_volume") is not None for x in s["selections"])
+        and abs(sum(x["matched_or_traded_volume"] for x in s["selections"]) - float(s.get("total_matched") or 0)) < 0.02]
     if valid:
         print("PROBE_RESULT=PASS_PREMATCH_MATCH_ODDS_WITH_RUNNER_VOLUME")
         print("NOTE=Only explicit matched/traded fields count as volume; BACK/LAY ladder sizes are available liquidity, not matched volume.")
