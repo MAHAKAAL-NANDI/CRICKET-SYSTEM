@@ -50,7 +50,7 @@ def test_exact_team_runner_volumes_are_separate_and_status_gated():
     worker.book["event-1"] = ev
     result = worker.selected_snapshot(worker.selections[0])
     assert result == ("event-1", "1.234", "ILT20", 125.5, 98.25, "OPEN", "live",
-                    1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0)
+                    1.85, 125.0, 1.87, 98.0, 2.10, 125.0, 2.12, 98.0, "1", "2", [], [], [], [])
 
 
 def test_refuses_three_runner_or_ambiguous_match_odds_market():
