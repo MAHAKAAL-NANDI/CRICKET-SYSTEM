@@ -23,6 +23,7 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 POLL_SECONDS = 60
 REPORT_SECONDS = 300
 MAX_SNAPSHOT_AGE = 180
+MARKET_METADATA_CACHE = {}
 LOG = logging.getLogger("odds-api-cricket-worker")
 
 ALIASES = {
@@ -99,6 +100,8 @@ def get_event(selection):
     return found[0] if found else (None, None)
 
 def get_market_metadata(event_id):
+    if event_id in MARKET_METADATA_CACHE:
+        return MARKET_METADATA_CACHE[event_id]
     status, body, _ = request_json(
         f"/events/{urllib.parse.quote(event_id, safe='')}/exchange/markets",
         {"exchange": "betfair", "market_types": "MATCH_ODDS", "refresh": "true"}
@@ -113,10 +116,12 @@ def get_market_metadata(event_id):
     if len(candidates) != 1:
         return {}
     market = candidates[0]
-    return {
+    metadata = {
         "competition_name": market.get("competition_name") or "",
         "market_id": market.get("market_id") or "",
     }
+    MARKET_METADATA_CACHE[event_id] = metadata
+    return metadata
 
 def parse_levels(raw):
     result = []
