@@ -249,6 +249,9 @@ def run_cycle(db, telegram, selections):
             LOG.info("Selected fixture not yet in Odds API event catalogue: %s", fixture)
             continue
         snap = snapshot_for(selection, event_id)
+        if snap is not None and not snap.get("tournament"):
+            snap["tournament"] = (event.get("competition_name") or event.get("competition")
+                                  or event.get("league") or event.get("tournament") or "")
         if snap is None:
             LOG.info("No unique two-runner Match Odds snapshot yet: %s", fixture)
             continue
