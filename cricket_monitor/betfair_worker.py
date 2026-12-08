@@ -319,20 +319,16 @@ class Worker:
         paired_b = ladder_total(b_back_ladder) + ladder_total(a_lay_ladder)
         return (
             f"Tournament: {tournament or 'Not provided'}\n"
-            f"TOTAL MARKET VOLUME (A + B): £{total_market:,.2f}\n\n"
+            f"TOTAL VOLUME  = £{total_market:,.2f}\n\n"
             f"{a}\n"
-            f"  BACK: {format_ladder(a_back_ladder)}\n"
-            f"  LAY:  {format_ladder(a_lay_ladder)}\n"
-            f"  <b>🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})</b>\n"
+            f"  <b>BACK:</b> {self._display(a_back)}\n"
+            f"  <b>LAY:</b> {self._display(a_lay)}\n"
+            f"  🔴 Matched: £{va:,.2f}  (change: +£{da:,.2f})\n\n"
             f"{b}\n"
-            f"  BACK: {format_ladder(b_back_ladder)}\n"
-            f"  LAY:  {format_ladder(b_lay_ladder)}\n"
-            f"  <b>🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})</b>\n"
-            f"PAIRED AVAILABLE LIQUIDITY (NOT TRADED)\n"
-            f"{a} BACK + {b} LAY: £{paired_a:,.2f}\n"
-            f"{b} BACK + {a} LAY: £{paired_b:,.2f}\n"
-            f"Market status: {status} ({feed})\n"
-            f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}\n"
+            f"  <b>BACK:</b> {self._display(b_back)}\n"
+            f"  <b>LAY:</b> {self._display(b_lay)}\n"
+            f"  🔴 Matched: £{vb:,.2f}  (change: +£{db:,.2f})\n\n"
+            f"Last update: {datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M:%S %p IST')}"
         )
 
 
