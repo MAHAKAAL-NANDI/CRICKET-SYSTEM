@@ -126,7 +126,7 @@ def normalize_ladder(value: Any) -> list[tuple[float, float]]:
     if not isinstance(value, list):
         return []
     levels = []
-    for item in value[:3]:
+    for item in value:
         if not isinstance(item, (list, tuple)) or len(item) < 2:
             continue
         price, size = item[0], item[1]
@@ -134,6 +134,8 @@ def normalize_ladder(value: Any) -> list[tuple[float, float]]:
                 and isinstance(size, (int, float)) and not isinstance(size, bool)
                 and price > 0 and size >= 0):
             levels.append((float(price), float(size)))
+            if len(levels) == 3:
+                break
     return levels
 
 
