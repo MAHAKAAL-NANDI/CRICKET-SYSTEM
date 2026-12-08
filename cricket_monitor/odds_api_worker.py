@@ -289,6 +289,7 @@ def run_cycle(db, telegram, selections):
         message_id, last_a, last_b, last_report, closed = row or (None, None, None, None, 0)
         if closed:
             continue
+        LOG.info("Fresh exchange snapshot sampled for %s; Telegram cadence remains %ss.", fixture, REPORT_SECONDS)
         if snap.get("closed"):
             if message_id is not None:
                 closing = (f"Tournament: {event.get('competition_name') or 'Not provided'}\n"
@@ -322,13 +323,22 @@ def main():
         if not os.getenv(name):
             raise RuntimeError(f"Missing required environment variable: {name}")
     db, telegram = init_db(), Telegram()
+    # Use a monotonic deadline so request latency does not get added to every
+    # one-minute sample interval. Reports remain gated by REPORT_SECONDS.
+    next_poll = time.monotonic()
     while True:
         try:
             run_cycle(db, telegram, selections)
         except Exception as exc:
-            # Log exception type only; never leak request URLs, credentials or Telegram token.
             LOG.error("Polling cycle failed safely: %s: %s", type(exc).__name__, str(exc)[:240])
-        time.sleep(POLL_SECONDS)
+        next_poll += POLL_SECONDS
+        delay = next_poll - time.monotonic()
+        if delay <= 0:
+            # Do not burst requests after a slow cycle; resume on the next
+            # one-minute boundary instead.
+            next_poll = time.monotonic() + POLL_SECONDS
+            delay = POLL_SECONDS
+        time.sleep(delay)
 
 if __name__ == "__main__":
     main()
