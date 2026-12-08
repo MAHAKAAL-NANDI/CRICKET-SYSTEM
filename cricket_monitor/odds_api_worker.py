@@ -142,10 +142,14 @@ def snapshot_for(selection, event_id):
     observed = book.get("observed_at") or body.get("as_of_ts_ms")
     if observed is not None:
         try:
-            observed_seconds = float(observed) / (1000 if float(observed) > 10_000_000_000 else 1)
+            if isinstance(observed, (int, float)):
+                observed_seconds = float(observed) / (1000 if float(observed) > 10_000_000_000 else 1)
+            else:
+                observed_text = str(observed).replace("Z", "+00:00")
+                observed_seconds = datetime.fromisoformat(observed_text).timestamp()
             if abs(time.time() - observed_seconds) > MAX_SNAPSHOT_AGE:
                 raise RuntimeError("Odds API snapshot is stale; refusing to publish stale volumes.")
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise RuntimeError("Odds API snapshot timestamp is invalid.") from None
     selections = book.get("selections") or []
     by_name = {canonical(x.get("selection_name")): x for x in selections}
