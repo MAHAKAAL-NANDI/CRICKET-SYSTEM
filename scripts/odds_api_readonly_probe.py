@@ -4,7 +4,7 @@ import json, os, time, urllib.error, urllib.parse, urllib.request
 
 BASE = "https://api.odds-api.net/v1"
 API_KEY = os.getenv("ODDS_API_KEY", "").strip()
-TEAMS = ("Dubai Capitals", "Sharjah Warriorz")
+TEAMS = ("Dubai Capitals", "Sharjah Warriors")
 TIMEOUT = 20
 
 def get(path: str, params: dict | None = None):
@@ -67,9 +67,10 @@ def main():
     target = norm(" ".join(TEAMS))
     chosen = []
     for ev in events:
-        name = ev.get("event_name") or ev.get("name") or ""
-        teams = norm(name)
-        if all(t.casefold() in teams for t in TEAMS):
+        home = ev.get("home_team") or ""
+        away = ev.get("away_team") or ""
+        teams = {norm(home), norm(away)}
+        if norm(TEAMS[0]) in teams and norm(TEAMS[1]) in teams:
             chosen.append(ev)
     if not chosen:
         print("TARGET_FIXTURE_FOUND=False")
@@ -83,11 +84,18 @@ def main():
         event_id = ev.get("event_id") or ev.get("id")
         if not event_id:
             continue
+        st, catalogue, ch = get(f"/events/{urllib.parse.quote(str(event_id), safe='')}/exchange/markets",
+                                {"exchange": "betfair", "market_types": "MATCH_ODDS", "refresh": "true"})
+        if st != 200:
+            print("EXCHANGE_MARKET_DISCOVERY_ERROR=" + json.dumps(err(st, catalogue, ch)))
+            continue
+        market_rows = catalogue.get("markets") or []
+        print("BETFAIR_MARKET_CATALOGUE=" + json.dumps({"event_id": event_id, "count": len(market_rows), "markets": market_rows[:10]}, ensure_ascii=True))
         st, snap, sh = get(f"/events/{urllib.parse.quote(str(event_id), safe='')}/exchange/orderbook/snapshot",
                            {"exchanges": "betfair", "depth": 3})
         if st != 200:
             print("EXCHANGE_SNAPSHOT_ERROR=" + json.dumps({
-                "event": ev.get("event_name") or ev.get("name"),
+                "event": (ev.get("home_team") or "") + " v " + (ev.get("away_team") or ""),
                 **err(st, snap, sh)
             }))
             continue
