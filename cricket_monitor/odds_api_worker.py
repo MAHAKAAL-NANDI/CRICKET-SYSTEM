@@ -146,7 +146,7 @@ def fmt_levels(levels):
 def snapshot_for(selection, event_id):
     status, body, _ = request_json(
         f"/events/{urllib.parse.quote(event_id, safe='')}/exchange/orderbook/snapshot",
-        {"exchanges": "betfair", "depth": 3}
+        {"exchanges": "betfair", "depth": 3, "refresh": "true"}
     )
     if status != 200 or not isinstance(body, dict):
         raise RuntimeError("Odds API exchange snapshot returned an invalid response.")
