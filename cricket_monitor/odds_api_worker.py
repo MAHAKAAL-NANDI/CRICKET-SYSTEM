@@ -141,7 +141,7 @@ def parse_levels(raw):
 def fmt_levels(levels):
     if not levels:
         return "No offer"
-    return " | ".join(f"{p:.2f} (£{s:,.2f})" for p, s in levels)
+    return " | ".join(f"{p:.2f}" for p, _size in levels)
 
 def snapshot_for(selection, event_id):
     status, body, _ = request_json(
@@ -253,11 +253,11 @@ def format_report(selection, snap, prior):
     a, b = selection["team_a"], selection["team_b"]
     return (
         f"Tournament: {snap['tournament'] or 'Not provided'}\n"
-        f"TOTAL MARKET VOLUME (A + B): £{snap['total']:,.2f}\n\n"
+        f"TOTAL VOLUME  = £{snap['total']:,.2f}\n\n"
         f"{a}\n"
         f"  <b>BACK:</b> {fmt_levels(snap['a_back'])}\n"
         f"  <b>LAY:</b> {fmt_levels(snap['a_lay'])}\n"
-        f"  <b>🔴 Matched: £{snap['team_a']:,.2f}  (change: +£{da:,.2f})</b>\n\n"
+        f"  🔴 Matched: £{snap['team_a']:,.2f}  (change: +£{da:,.2f})\n\n"
         f"{b}\n"
         f"  <b>BACK:</b> {fmt_levels(snap['b_back'])}\n"
         f"  <b>LAY:</b> {fmt_levels(snap['b_lay'])}\n"
