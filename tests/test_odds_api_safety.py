@@ -9,7 +9,7 @@ class OddsApiSafetyTests(unittest.TestCase):
     def setUp(self):
         worker.MARKET_METADATA_CACHE.clear()
         worker.MARKET_METADATA_CACHE["event-1"] = {
-            "exchange_market_id": "market-1",
+            "market_id": "market-1",
             "competition_name": "International League T20",
             "runner_names": sorted(["dubai capitals", "sharjah warriors"]),
         }
@@ -19,7 +19,7 @@ class OddsApiSafetyTests(unittest.TestCase):
             "ttl_seconds": 120,
             "items": [{
                 "market_key": "moneyline",
-                "market_id": "market-1",
+                "exchange_market_id": "market-1",
                 "currency": "GBP",
                 "status": "OPEN",
                 "total_matched": 300.0,
