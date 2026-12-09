@@ -200,16 +200,31 @@ def snapshot_for(selection, event_id):
     metadata = get_market_metadata(event_id)
     if not metadata.get("market_id"):
         raise RuntimeError("No unique verified full-match Match Odds market ID was returned.")
+    raw_books = body.get("items") or []
     books = [
-        book for book in (body.get("items") or [])
+        book for book in raw_books
         if str(book.get("exchange") or "").casefold() == "betfair"
         and str(book.get("market_key") or "").casefold() == "moneyline"
-        and str(book.get("period") or "full time").casefold() in {"full time", "full_time", "full-time", "match"}
+        and str(book.get("period") or "full time").casefold() in {
+            "full time", "full_time", "full-time", "full match", "full_match", "match"
+        }
         and str(book.get("exchange_market_id") or book.get("market_id") or "") == metadata["market_id"]
         and len(book.get("selections") or []) == 2
     ]
     if len(books) != 1:
         if not books:
+            descriptors = [{
+                "exchange": x.get("exchange"),
+                "market_key": x.get("market_key"),
+                "period": x.get("period"),
+                "exchange_market_id": x.get("exchange_market_id") or x.get("market_id"),
+                "status": x.get("status"),
+                "runners": len(x.get("selections") or []),
+            } for x in raw_books[:12]]
+            LOG.warning(
+                "No exact Betfair full-match snapshot for verified market_id=%s; available market descriptors=%s",
+                metadata["market_id"], descriptors
+            )
             return None
         raise RuntimeError("Multiple snapshots found for the verified Match Odds market; refusing to choose.")
     book = books[0]
