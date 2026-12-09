@@ -13,6 +13,7 @@ import os
 import random
 import re
 import sqlite3
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -26,6 +27,8 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 POLL_SECONDS = 60
 REPORT_SECONDS = 300
 MAX_CONSECUTIVE_CYCLE_FAILURES = 5
+MAX_CYCLE_STALL_SECONDS = 360
+WATCHDOG_CHECK_SECONDS = 30
 MAX_SNAPSHOT_AGE = 180
 EVENT_PAGE_LIMIT = 200
 EVENT_MAX_PAGES = 5
@@ -418,6 +421,19 @@ def run_cycle(db, telegram, selections):
             db.commit()
             LOG.info("Telegram report updated for %s; cumulative per-runner volume reconciled.", fixture)
 
+def _cycle_stall_watchdog(last_cycle_completed):
+    """Terminate a wedged worker; Railway's ALWAYS policy then starts a clean process."""
+    while True:
+        time.sleep(WATCHDOG_CHECK_SECONDS)
+        age = time.monotonic() - last_cycle_completed[0]
+        if age > MAX_CYCLE_STALL_SECONDS:
+            LOG.critical(
+                "WATCHDOG_STALL: no polling cycle completed for %.0fs (limit=%ss); exiting for Railway restart.",
+                age, MAX_CYCLE_STALL_SECONDS
+            )
+            os._exit(1)
+
+
 def main():
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -431,6 +447,13 @@ def main():
     # one-minute sample interval. Reports remain gated by REPORT_SECONDS.
     next_poll = time.monotonic()
     consecutive_failures = 0
+    last_cycle_completed = [time.monotonic()]
+    threading.Thread(
+        target=_cycle_stall_watchdog,
+        args=(last_cycle_completed,),
+        name="cycle-stall-watchdog",
+        daemon=True,
+    ).start()
     while True:
         try:
             run_cycle(db, telegram, selections)
@@ -451,6 +474,9 @@ def main():
             if consecutive_failures:
                 LOG.info("WATCHDOG_RECOVERED: polling cycle succeeded after %d consecutive failures.", consecutive_failures)
             consecutive_failures = 0
+        # Mark completion only after the cycle returns or fails; a blocked cycle
+        # is detected independently by the watchdog thread above.
+        last_cycle_completed[0] = time.monotonic()
         next_poll += POLL_SECONDS
         delay = next_poll - time.monotonic()
         if delay <= 0:
