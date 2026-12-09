@@ -164,8 +164,8 @@ def get_market_metadata(event_id):
     market = candidates[0]
     metadata = {
         "competition_name": market.get("competition_name") or "",
-        "market_id": str(market.get("market_id")),
-        "runner_names": sorted(canonical(x.get("name") or x.get("selection_name")) for x in market.get("runners") or []),
+        "market_id": str(market.get("market_id") or market.get("exchange_market_id") or ""),
+        "runner_names": sorted(filter(None, (canonical(x.get("name") or x.get("selection_name") or x.get("runner_name") or x.get("runnerName")) for x in market.get("runners") or []))),
     }
     MARKET_METADATA_CACHE[event_id] = metadata
     return metadata
@@ -208,7 +208,7 @@ def snapshot_for(selection, event_id):
         raise RuntimeError("Multiple two-runner Match Odds markets found; refusing to choose.")
     book = books[0]
     metadata = get_market_metadata(event_id)
-    market_id = str(book.get("market_id") or "")
+    market_id = str(book.get("exchange_market_id") or book.get("market_id") or "")
     if not metadata.get("market_id") or market_id != metadata["market_id"]:
         raise RuntimeError("Snapshot market ID does not match the verified full-match Match Odds market.")
     if str(book.get("currency") or "").upper() != "GBP":
