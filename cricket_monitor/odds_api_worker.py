@@ -241,6 +241,8 @@ def snapshot_for(selection, event_id):
     expected = {canonical(selection["team_a"]), canonical(selection["team_b"])}
     if len(selections) != 2 or len(by_name) != 2 or set(by_name) != expected:
         raise RuntimeError("Odds API runner names do not exactly and uniquely match the selected fixture.")
+    if metadata.get("runner_names") and set(metadata["runner_names"]) != expected:
+        raise RuntimeError("Verified market metadata runners do not match the selected fixture.")
     def volume(row):
         value = row.get("traded_volume")
         if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)) or value < 0:
