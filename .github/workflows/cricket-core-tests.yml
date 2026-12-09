@@ -4,6 +4,8 @@ on:
     branches: [main, odds-api-production-candidate]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "37 0 * * *"
 permissions:
   contents: read
 jobs:
