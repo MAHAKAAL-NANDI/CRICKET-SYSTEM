@@ -204,6 +204,7 @@ def snapshot_for(selection, event_id):
         book for book in raw_books
         if str(book.get("exchange") or "").casefold() == "betfair"
         and str(book.get("market_key") or "").casefold() == "moneyline"
+        and norm(book.get("market_name")) == "match odds"
         and str(book.get("period") or "full time").casefold() in {
             "full time", "full_time", "full-time", "full match", "full_match", "match"
         }
