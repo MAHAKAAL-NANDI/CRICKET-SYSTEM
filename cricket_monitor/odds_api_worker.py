@@ -231,6 +231,17 @@ def snapshot_for(selection, event_id):
                 sorted(expected), metadata.get("runner_names") or "not supplied", descriptors
             )
             return None
+        descriptors = [{
+            "id": x.get("id"),
+            "exchange_market_id": x.get("exchange_market_id") or x.get("market_id"),
+            "market_name": x.get("market_name"),
+            "bet_type": x.get("bet_type"),
+            "period": x.get("period"),
+            "status": x.get("status"),
+            "total_matched": x.get("total_matched"),
+            "runner_names": [y.get("selection_name") for y in x.get("selections") or []],
+        } for x in books]
+        LOG.error("Ambiguous exact Betfair full-match snapshots for %s: %s", sorted(expected), descriptors)
         raise RuntimeError("Multiple exact Betfair full-match snapshots found for the selected runner pair; refusing to choose.")
     book = books[0]
     market_id = str(book.get("exchange_market_id") or book.get("market_id") or "")
