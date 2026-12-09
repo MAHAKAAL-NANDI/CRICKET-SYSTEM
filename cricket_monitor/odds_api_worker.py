@@ -216,10 +216,18 @@ def snapshot_for(selection, event_id):
         and len(book.get("selections") or []) == 2
     ]
     books = []
+    non_gbp = []
     for candidate in candidate_books:
         names = [canonical(x.get("selection_name")) for x in candidate.get("selections") or []]
         if len(set(names)) == 2 and set(names) == expected:
             if metadata.get("runner_names") and set(metadata["runner_names"]) != expected:
+                continue
+            currency = str(candidate.get("currency") or "").upper()
+            if currency != "GBP":
+                non_gbp.append({
+                    "exchange_market_id": candidate.get("exchange_market_id") or candidate.get("market_id"),
+                    "currency": currency or "MISSING",
+                })
                 continue
             books.append(candidate)
     if len(books) != 1:
@@ -227,14 +235,17 @@ def snapshot_for(selection, event_id):
             descriptors = [{
                 "exchange": x.get("exchange"),
                 "market_key": x.get("market_key"),
+                "market_name": x.get("market_name"),
                 "period": x.get("period"),
                 "exchange_market_id": x.get("exchange_market_id") or x.get("market_id"),
+                "currency": x.get("currency") or "MISSING",
                 "status": x.get("status"),
                 "runner_names": [y.get("selection_name") for y in x.get("selections") or []],
             } for x in candidate_books[:12]]
             LOG.warning(
-                "No exact Betfair full-match snapshot for selected runner pair %s; metadata runners=%s; candidates=%s",
-                sorted(expected), metadata.get("runner_names") or "not supplied", descriptors
+                "No exact GBP Betfair Match Odds snapshot for selected runner pair %s; "
+                "non_gbp_candidates=%s; metadata runners=%s; candidates=%s",
+                sorted(expected), non_gbp, metadata.get("runner_names") or "not supplied", descriptors
             )
             return None
         descriptors = [{
@@ -251,8 +262,6 @@ def snapshot_for(selection, event_id):
         raise RuntimeError("Multiple exact Betfair full-match snapshots found for the selected runner pair; refusing to choose.")
     book = books[0]
     market_id = str(book.get("exchange_market_id") or book.get("market_id") or "")
-    if str(book.get("currency") or "").upper() != "GBP":
-        raise RuntimeError("Selected exchange market is not denominated in GBP.")
     market_status = str(book.get("status") or "UNKNOWN").upper()
     if market_status in {"SUSPENDED", "INACTIVE"}:
         return {"suspended": True, "status": market_status}
