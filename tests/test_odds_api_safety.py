@@ -19,6 +19,7 @@ class OddsApiSafetyTests(unittest.TestCase):
             "ttl_seconds": 120,
             "items": [{
                 "market_key": "moneyline",
+                "market_name": "Match Odds",
                 "exchange": "betfair",
                 "period": "full time",
                 "exchange_market_id": "1.266646766",
@@ -48,7 +49,7 @@ class OddsApiSafetyTests(unittest.TestCase):
 
     def test_ignores_non_match_odds_two_runner_markets(self):
         body = dict(self.body)
-        other = dict(self.body["items"][0], market_key="completed_match")
+        other = dict(self.body["items"][0], market_name="To Win the Toss")
         body["items"] = [other, self.body["items"][0]]
         result = self.snapshot(body)
         self.assertEqual(result["market_id"], "1.266646766")
