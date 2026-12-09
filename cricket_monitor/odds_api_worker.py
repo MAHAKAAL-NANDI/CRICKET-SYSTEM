@@ -190,9 +190,10 @@ def parse_levels(raw):
     return result
 
 def fmt_levels(levels):
+    """Show only the best available price, matching the compact Telegram layout."""
     if not levels:
         return "No offer"
-    return " | ".join(f"{p:.2f}" for p, _size in levels)
+    return f"{levels[0][0]:.2f}"
 
 def snapshot_for(selection, event_id):
     status, body, _ = request_json(
@@ -359,12 +360,10 @@ def format_report(selection, snap, prior):
         f"Tournament: {html.escape(str(snap['tournament'] or 'Not provided'))}\n"
         f"TOTAL VOLUME  = £{snap['total']:,.2f}\n\n"
         f"{html.escape(str(a))}\n"
-        f"  <b>BACK:</b> {fmt_levels(snap['a_back'])}\n"
-        f"  <b>LAY:</b> {fmt_levels(snap['a_lay'])}\n"
+        f"  BACK: {fmt_levels(snap['a_back'])}  LAY: {fmt_levels(snap['a_lay'])}\n"
         f"  🔴 Matched: £{snap['team_a']:,.2f}  (change: +£{da:,.2f})\n\n"
         f"{html.escape(str(b))}\n"
-        f"  <b>BACK:</b> {fmt_levels(snap['b_back'])}\n"
-        f"  <b>LAY:</b> {fmt_levels(snap['b_lay'])}\n"
+        f"  BACK: {fmt_levels(snap['b_back'])}  LAY: {fmt_levels(snap['b_lay'])}\n"
         f"  🔴 Matched: £{snap['team_b']:,.2f}  (change: +£{db:,.2f})\n"
         f"Last update: {stamp}\n"
     )
