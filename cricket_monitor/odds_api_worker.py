@@ -83,10 +83,10 @@ def request_json(path, params=None):
                 raise RuntimeError(f"Odds API returned HTTP {exc.code}.") from None
             retry_after = exc.headers.get("Retry-After") if exc.headers else None
             try:
-                delay = float(retry_after) if retry_after is not None else min(60.0, 2.0 ** attempt)
+                delay = max(0.5, float(retry_after)) if retry_after is not None else min(60.0, 2.0 ** attempt)
             except (TypeError, ValueError):
                 delay = min(60.0, 2.0 ** attempt)
-            time.sleep(max(0.5, min(60.0, delay)) + random.uniform(0.0, 0.35))
+            time.sleep(delay + random.uniform(0.0, 0.35))
         except (urllib.error.URLError, TimeoutError):
             if attempt == 3:
                 raise RuntimeError("Odds API request failed after retries.") from None
@@ -199,7 +199,7 @@ def snapshot_for(selection, event_id):
         raise RuntimeError("Odds API exchange snapshot returned an invalid response.")
     books = [
         book for book in (body.get("items") or [])
-        if str(book.get("exchange") or "betfair").casefold() == "betfair"
+        if str(book.get("exchange") or "").casefold() == "betfair"
         and str(book.get("market_key") or "").casefold() == "moneyline"
         and str(book.get("period") or "full time").casefold() in {"full time", "full_time", "full-time", "match"}
         and len(book.get("selections") or []) == 2
@@ -253,8 +253,10 @@ def snapshot_for(selection, event_id):
     arow, brow = by_name[canonical(selection["team_a"])], by_name[canonical(selection["team_b"])]
     va, vb = volume(arow), volume(brow)
     total = book.get("total_matched")
-    if not isinstance(total, (int, float)) or abs((va + vb) - float(total)) >= 0.02:
-        raise RuntimeError("Runner traded volumes do not reconcile to market total_matched.")
+    if (not isinstance(total, (int, float)) or isinstance(total, bool)
+            or not math.isfinite(float(total)) or float(total) < 0
+            or abs((va + vb) - float(total)) >= 0.02):
+        raise RuntimeError("Runner traded volumes do not reconcile to a finite market total_matched.")
     return {
         "event_id": event_id, "market_id": market_id,
         "tournament": book.get("competition_name") or book.get("competition") or "",
