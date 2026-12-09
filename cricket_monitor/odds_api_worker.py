@@ -25,6 +25,7 @@ BASE = "https://api.odds-api.net/v1"
 DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 POLL_SECONDS = 60
 REPORT_SECONDS = 300
+MAX_CONSECUTIVE_CYCLE_FAILURES = 5
 MAX_SNAPSHOT_AGE = 180
 EVENT_PAGE_LIMIT = 200
 EVENT_MAX_PAGES = 5
@@ -429,11 +430,27 @@ def main():
     # Use a monotonic deadline so request latency does not get added to every
     # one-minute sample interval. Reports remain gated by REPORT_SECONDS.
     next_poll = time.monotonic()
+    consecutive_failures = 0
     while True:
         try:
             run_cycle(db, telegram, selections)
         except Exception as exc:
-            LOG.error("Polling cycle failed safely: %s: %s", type(exc).__name__, str(exc)[:240])
+            consecutive_failures += 1
+            LOG.exception(
+                "Polling cycle failed safely (%d/%d consecutive failures): %s: %s",
+                consecutive_failures, MAX_CONSECUTIVE_CYCLE_FAILURES,
+                type(exc).__name__, str(exc)[:240]
+            )
+            if consecutive_failures >= MAX_CONSECUTIVE_CYCLE_FAILURES:
+                LOG.critical(
+                    "WATCHDOG_RESTART: %d consecutive polling failures; exiting so Railway ALWAYS restart policy can recover the worker.",
+                    consecutive_failures
+                )
+                raise
+        else:
+            if consecutive_failures:
+                LOG.info("WATCHDOG_RECOVERED: polling cycle succeeded after %d consecutive failures.", consecutive_failures)
+            consecutive_failures = 0
         next_poll += POLL_SECONDS
         delay = next_poll - time.monotonic()
         if delay <= 0:
