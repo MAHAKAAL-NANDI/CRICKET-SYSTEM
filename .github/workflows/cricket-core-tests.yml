@@ -1,7 +1,7 @@
 name: Cricket core tests
 on:
   push:
-    branches: [main]
+    branches: [main, odds-api-production-candidate]
   pull_request:
   workflow_dispatch:
 permissions:
