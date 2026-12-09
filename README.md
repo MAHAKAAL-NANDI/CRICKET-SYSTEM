@@ -16,13 +16,11 @@ Standalone cricket-only project. It does not call or modify any other monitoring
 - OddsPapi documents `exchangeMeta` as exchange metadata (including liquidity/lay-price examples), but does not guarantee a per-selection `tradedVolume` field or document its units/semantics.
 - The OddsPapi manual diagnostic discovers live cricket fixtures with the documented `statusId=1` filter first, then checks Betfair Exchange odds per fixture. Fixture discovery is deliberately independent of `hasOdds=true` so suspended in-play markets do not hide live matches. The diagnostic inspects Match Odds/Match Winner metadata and never changes the operator-selected match list.
 
-## Current status: BLOCKED — NOT RUNNING
-- Current selected fixture: MI Emirates v Sharjah Warriors. The last probe found the upcoming fixture but `hasOdds=false`, so there was no Betfair Exchange market to inspect.
-- The revised probe can inspect other eligible fixtures for schema discovery. A different fixture found by the probe is diagnostic only; it is not automatically monitored.
-- No OddsPapi production adapter is integrated.
-- The current Skyfair adapter cannot supply the required separate per-team traded volume.
-- The scheduled GitHub Actions job is not a continuous one-second worker.
-- No live integration test has proven the complete data-to-Telegram behaviour.
+## Current status: BLOCKED — SELECTED FIXTURE NOT PRESENT / END-TO-END UNVERIFIED
+- Current operator-selected fixture: Sharjah Warriors v Abu Dhabi Knight Riders. The latest production WebSocket snapshot did not contain this fixture, so no runner volumes or Telegram report were produced.
+- The Railway worker now runs the continuous Betfair WebSocket implementation; it authenticated and subscribed to both live and prematch cricket feeds.
+- Exact two-runner Match Odds identity checks remain mandatory. The explicit Sharjah Warriors / Sharjah Warriorz franchise-name alias is covered by tests; abbreviations and prefix matches remain rejected.
+- The one-second sampling and five-minute same-message Telegram edit loops are implemented, but their complete live data-to-Telegram behaviour remains unverified until the selected fixture appears with valid runner data.
 
 Do not treat market total matched as either team's matched money. Do not divide the market total, infer team shares, or substitute Back/Lay available liquidity.
 
@@ -63,7 +61,7 @@ The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and 
 
 The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to the configured `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
 
-**Deployment status (2026-12-07):** The continuous Railway worker, persistent `/data` volume, and required variables are configured. The latest code deployment completed successfully. Runtime authentication is currently blocked because the provider WebSocket returns `invalid_key`; the worker is retrying, but live data capture and Telegram updates cannot be considered operational until the provider key is refreshed and a successful WebSocket authentication is verified.
+**Deployment status (2026-12-10):** Railway's latest deployment completed successfully with the Betfair WebSocket worker, persistent `/data` volume, and restart policy configured. Runtime authentication succeeded and the worker subscribed to both live and prematch cricket feeds. The latest live snapshot contained no events and the prematch snapshot contained 26 events, but the configured Sharjah Warriors v Abu Dhabi Knight Riders fixture was not among the matched markets. No runner volumes or Telegram message were produced during this check; production alerting remains blocked for this selected fixture until it appears and passes exact runner validation.
 
 
 ## Live ladder and calculation trial
