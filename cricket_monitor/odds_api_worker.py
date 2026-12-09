@@ -157,7 +157,7 @@ def get_market_metadata(event_id):
         market for market in (body.get("markets") or [])
         if str(market.get("market_key") or "").casefold() == "moneyline"
         and len(market.get("runners") or []) == 2
-        and market.get("market_id")
+        and (market.get("market_id") or market.get("exchange_market_id"))
     ]
     if len(candidates) != 1:
         return {}
