@@ -1,5 +1,5 @@
 {
-  "source": "skyfair247",
+  "source": "betfair-odds.com",
   "sport": "cricket",
   "match_limit_per_day": 2,
   "match_selection": "operator_selected_allowlist_only",
@@ -16,22 +16,22 @@
   "market_page_pattern": "https://skyfair247.live/event?type=4&id={event_id}&market={market_id}",
   "alternate_full_market_page_pattern": "https://www.faire247.live/d/dash/fullmarket/4/{event_id}/{market_id}",
   "source_verification": {
-    "public_market_page_displays_market_level_matched_value": true,
-    "api_endpoint_discovered": true,
-    "response_schema_verified": true,
-    "live_polling_enabled": false,
+    "betfair_websocket_authentication_verified": true,
+    "live_cricket_feed_subscription_verified": true,
+    "prematch_cricket_feed_subscription_verified": true,
+    "selected_fixture_present_in_latest_feed": false,
     "team_level_traded_volume_verified": false,
     "continuous_one_second_sampling_verified": false,
     "telegram_five_minute_edit_loop_verified": false,
-    "last_verified_finding": "Public Skyfair event data exposes market odds but no per-runner traded volume; public market-data matched value repeats the same market total for both selections; socket configuration requires account id/token and is empty without them."
+    "last_verified_finding": "The production worker authenticated and subscribed to both Betfair cricket feeds. The configured Sharjah Warriors v Abu Dhabi Knight Riders fixture was not present in the latest feed snapshot, so no runner volumes or Telegram report were produced."
   },
   "volume_policy": {
-    "accepted_field": "Only a Skyfair-authorized cumulative traded/matched amount explicitly attached to each Match Odds selection",
+    "accepted_field": "Only the exact selected Match Odds runner's cumulative Betfair matched amount in GBP, attached to its verified runner identity.",
     "never_use": [
       "market-level matched total as a team total",
-      "runner totals without source-level field verification",
-      "back/lay available liquidity",
-      "sum of runner volumes",
+      "unverified or guessed runner identity",
+      "abbreviated or prefix-matched team names",
+      "available Back/Lay liquidity as traded money",
       "estimated or inferred volume"
     ]
   },
@@ -42,12 +42,12 @@
     "chat_id_configured": true,
     "connection_test_passed": true
   },
-  "status": "BLOCKED_TEAM_LEVEL_TRADED_VOLUME_AND_CONTINUOUS_WORKER",
+  "status": "BLOCKED_SELECTED_FIXTURE_NOT_IN_FEED_OR_END_TO_END_VERIFICATION",
   "selected_matches_file": "config/selected_matches.json",
   "operational_limits": {
-    "current_polling": "disabled; previous GitHub Actions job performed one snapshot per five-minute scheduled run",
-    "requested_sampling": "one-second continuous sampling is not implemented or verified",
-    "requested_reporting": "five-minute Telegram edit loop is not implemented or verified",
-    "team_volume": "unavailable until Skyfair exposes selection-level traded volume through an authorized Skyfair endpoint"
+    "current_polling": "Continuous Betfair WebSocket delta feed with a one-second sampling loop; selected fixture was not in the latest feed snapshot.",
+    "requested_sampling": "One-second sampling is implemented in the Betfair worker; selected-market capture remains unverified until the exact fixture appears.",
+    "requested_reporting": "Five-minute same-message Telegram edits are implemented; end-to-end delivery remains unverified until a selected market produces its first report.",
+    "team_volume": "Unavailable until the exact selected two-runner Match Odds market appears and both runner matched values pass identity and freshness checks."
   }
 }
