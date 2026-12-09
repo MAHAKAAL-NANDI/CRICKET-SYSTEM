@@ -19,6 +19,8 @@ class OddsApiSafetyTests(unittest.TestCase):
             "ttl_seconds": 120,
             "items": [{
                 "market_key": "moneyline",
+                "exchange": "betfair",
+                "period": "full time",
                 "exchange_market_id": "market-1",
                 "currency": "GBP",
                 "status": "OPEN",
