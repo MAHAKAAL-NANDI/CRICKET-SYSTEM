@@ -5,9 +5,12 @@ BACK/LAY ladders are displayed only as prices and available sizes.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
+import math
 import os
+import random
 import re
 import sqlite3
 import time
@@ -23,6 +26,9 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 POLL_SECONDS = 60
 REPORT_SECONDS = 300
 MAX_SNAPSHOT_AGE = 180
+EVENT_PAGE_LIMIT = 200
+EVENT_MAX_PAGES = 5
+TERMINAL_MARKET_STATUSES = {"CLOSED", "SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
 MARKET_METADATA_CACHE = {}
 LOG = logging.getLogger("odds-api-cricket-worker")
 
@@ -64,40 +70,79 @@ def request_json(path, params=None):
     url = BASE + path + (("?" + query) if query else "")
     req = urllib.request.Request(url, headers={
         "X-API-Key": key, "Accept": "application/json",
-        "User-Agent": "Cricket-Market-Monitor/2.0"
+        "User-Agent": "Cricket-Market-Monitor/2.1"
     }, method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-            return response.status, payload, dict(response.headers)
-    except urllib.error.HTTPError as exc:
-        # Do not expose response bodies or request URLs, which may contain sensitive data.
-        raise RuntimeError(f"Odds API returned HTTP {exc.code}.") from None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+                return response.status, payload, dict(response.headers)
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code == 429 or 500 <= exc.code <= 599
+            if not retryable or attempt == 3:
+                raise RuntimeError(f"Odds API returned HTTP {exc.code}.") from None
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = float(retry_after) if retry_after is not None else min(60.0, 2.0 ** attempt)
+            except (TypeError, ValueError):
+                delay = min(60.0, 2.0 ** attempt)
+            time.sleep(max(0.5, min(60.0, delay)) + random.uniform(0.0, 0.35))
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 3:
+                raise RuntimeError("Odds API request failed after retries.") from None
+            time.sleep(min(30.0, 2.0 ** attempt) + random.uniform(0.0, 0.35))
+    raise RuntimeError("Odds API request failed after retries.")
+
+
+def _event_start_epoch(event):
+    raw = event.get("start_time") or event.get("start_at") or event.get("commence_time")
+    if isinstance(raw, (int, float)):
+        return float(raw) / (1000 if float(raw) > 10_000_000_000 else 1)
+    if raw:
+        try:
+            return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return None
+
 
 def get_event(selection):
-    now = int(time.time())
-    status, body, _ = request_json("/events", {
-        "sport": "cricket", "start_from": now - 86400,
-        "start_to": now + 3 * 86400, "limit": 200
-    })
-    if status != 200 or not isinstance(body, dict):
-        raise RuntimeError("Odds API event discovery returned an invalid response.")
-    found = []
-    for event in body.get("items") or []:
-        teams = {canonical(event.get("home_team")), canonical(event.get("away_team"))}
-        if teams == {canonical(selection["team_a"]), canonical(selection["team_b"])}:
-            event_id = event.get("event_id") or event.get("id")
-            if event_id:
-                found.append((str(event_id), event))
-    if len(found) > 1:
-        # Prefer the closest start time, but never silently choose if timestamps tie.
-        found.sort(key=lambda pair: str(pair[1].get("start_time") or ""))
-        first_time = found[0][1].get("start_time")
-        tied = [x for x in found if x[1].get("start_time") == first_time]
-        if len(tied) != 1:
-            raise RuntimeError("Multiple exact fixture events found; refusing an ambiguous selection.")
-        return found[0]
-    return found[0] if found else (None, None)
+    now = time.time()
+    params = {
+        "sport": "cricket", "start_from": int(now - 86400),
+        "start_to": int(now + 3 * 86400), "limit": EVENT_PAGE_LIMIT
+    }
+    found, cursor, seen_cursors = [], None, set()
+    for _ in range(EVENT_MAX_PAGES):
+        page_params = dict(params)
+        if cursor:
+            page_params["cursor"] = cursor
+        status, body, _ = request_json("/events", page_params)
+        if status != 200 or not isinstance(body, dict) or not isinstance(body.get("items"), list):
+            raise RuntimeError("Odds API event discovery returned an invalid response.")
+        for event in body["items"]:
+            teams = {canonical(event.get("home_team")), canonical(event.get("away_team"))}
+            if teams == {canonical(selection["team_a"]), canonical(selection["team_b"])}:
+                event_id = event.get("event_id") or event.get("id")
+                if event_id:
+                    found.append((str(event_id), event))
+        next_cursor = body.get("next_cursor")
+        if not next_cursor or str(next_cursor) in seen_cursors:
+            break
+        seen_cursors.add(str(next_cursor))
+        cursor = str(next_cursor)
+    if not found:
+        return None, None
+    def rank(pair):
+        event = pair[1]
+        live = bool(event.get("in_play") or str(event.get("status") or "").upper() in {"LIVE", "IN_PLAY", "IN-PLAY"})
+        start = _event_start_epoch(event)
+        return (0 if live else 1, abs((start if start is not None else now) - now))
+    found.sort(key=rank)
+    if len(found) > 1 and rank(found[0]) == rank(found[1]):
+        raise RuntimeError("Multiple equally plausible exact fixture events found; refusing an ambiguous selection.")
+    return found[0]
+
 
 def get_market_metadata(event_id):
     if event_id in MARKET_METADATA_CACHE:
@@ -112,13 +157,15 @@ def get_market_metadata(event_id):
         market for market in (body.get("markets") or [])
         if str(market.get("market_key") or "").casefold() == "moneyline"
         and len(market.get("runners") or []) == 2
+        and market.get("market_id")
     ]
     if len(candidates) != 1:
         return {}
     market = candidates[0]
     metadata = {
         "competition_name": market.get("competition_name") or "",
-        "market_id": market.get("market_id") or "",
+        "market_id": str(market.get("market_id")),
+        "runner_names": sorted(canonical(x.get("name") or x.get("selection_name")) for x in market.get("runners") or []),
     }
     MARKET_METADATA_CACHE[event_id] = metadata
     return metadata
@@ -160,30 +207,44 @@ def snapshot_for(selection, event_id):
             return None
         raise RuntimeError("Multiple two-runner Match Odds markets found; refusing to choose.")
     book = books[0]
+    metadata = get_market_metadata(event_id)
+    market_id = str(book.get("market_id") or "")
+    if not metadata.get("market_id") or market_id != metadata["market_id"]:
+        raise RuntimeError("Snapshot market ID does not match the verified full-match Match Odds market.")
     if str(book.get("currency") or "").upper() != "GBP":
         raise RuntimeError("Selected exchange market is not denominated in GBP.")
-    if str(book.get("status") or "").upper() != "OPEN":
-        return {"closed": True, "status": str(book.get("status") or "UNKNOWN")}
+    market_status = str(book.get("status") or "UNKNOWN").upper()
+    if market_status in {"SUSPENDED", "INACTIVE"}:
+        return {"suspended": True, "status": market_status}
+    if market_status in TERMINAL_MARKET_STATUSES:
+        return {"closed": True, "status": market_status}
+    if market_status != "OPEN":
+        raise RuntimeError(f"Unrecognised market status {market_status}; refusing to close or publish it.")
     observed = book.get("observed_at") or body.get("as_of_ts_ms")
-    if observed is not None:
-        try:
-            if isinstance(observed, (int, float)):
-                observed_seconds = float(observed) / (1000 if float(observed) > 10_000_000_000 else 1)
-            else:
-                observed_text = str(observed).replace("Z", "+00:00")
-                observed_seconds = datetime.fromisoformat(observed_text).timestamp()
-            if abs(time.time() - observed_seconds) > MAX_SNAPSHOT_AGE:
-                raise RuntimeError("Odds API snapshot is stale; refusing to publish stale volumes.")
-        except (TypeError, ValueError, OverflowError):
-            raise RuntimeError("Odds API snapshot timestamp is invalid.") from None
+    if observed is None:
+        raise RuntimeError("Odds API snapshot has no source timestamp; refusing to publish unverified freshness.")
+    try:
+        if isinstance(observed, (int, float)):
+            observed_seconds = float(observed) / (1000 if float(observed) > 10_000_000_000 else 1)
+        else:
+            observed_text = str(observed).replace("Z", "+00:00")
+            observed_seconds = datetime.fromisoformat(observed_text).timestamp()
+        age = time.time() - observed_seconds
+        ttl = body.get("ttl_seconds") or book.get("ttl_seconds")
+        freshness_limit = min(MAX_SNAPSHOT_AGE, float(ttl)) if ttl is not None else MAX_SNAPSHOT_AGE
+        if age < -30 or age > freshness_limit:
+            raise RuntimeError("Odds API snapshot is stale or timestamp is in the future; refusing to publish stale volumes.")
+    except (TypeError, ValueError, OverflowError):
+        raise RuntimeError("Odds API snapshot timestamp or TTL is invalid.") from None
     selections = book.get("selections") or []
     by_name = {canonical(x.get("selection_name")): x for x in selections}
-    if set(by_name) != {canonical(selection["team_a"]), canonical(selection["team_b"])}:
-        raise RuntimeError("Odds API runner names do not exactly match the selected fixture.")
+    expected = {canonical(selection["team_a"]), canonical(selection["team_b"])}
+    if len(selections) != 2 or len(by_name) != 2 or set(by_name) != expected:
+        raise RuntimeError("Odds API runner names do not exactly and uniquely match the selected fixture.")
     def volume(row):
         value = row.get("traded_volume")
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
-            raise RuntimeError("Odds API did not supply a valid per-runner traded_volume.")
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)) or value < 0:
+            raise RuntimeError("Odds API did not supply a finite, non-negative per-runner traded_volume.")
         return float(value)
     arow, brow = by_name[canonical(selection["team_a"])], by_name[canonical(selection["team_b"])]
     va, vb = volume(arow), volume(brow)
@@ -191,7 +252,7 @@ def snapshot_for(selection, event_id):
     if not isinstance(total, (int, float)) or abs((va + vb) - float(total)) >= 0.02:
         raise RuntimeError("Runner traded volumes do not reconcile to market total_matched.")
     return {
-        "event_id": event_id, "market_id": book.get("market_id") or book.get("market_name") or "moneyline",
+        "event_id": event_id, "market_id": market_id,
         "tournament": book.get("competition_name") or book.get("competition") or "",
         "team_a": va, "team_b": vb, "total": va + vb,
         "status": str(book.get("status") or "UNKNOWN"),
@@ -252,13 +313,13 @@ def format_report(selection, snap, prior):
     stamp = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y, %I:%M:%S %p IST")
     a, b = selection["team_a"], selection["team_b"]
     return (
-        f"Tournament: {snap['tournament'] or 'Not provided'}\n"
+        f"Tournament: {html.escape(str(snap['tournament'] or 'Not provided'))}\n"
         f"TOTAL VOLUME  = £{snap['total']:,.2f}\n\n"
-        f"{a}\n"
+        f"{html.escape(str(a))}\n"
         f"  <b>BACK:</b> {fmt_levels(snap['a_back'])}\n"
         f"  <b>LAY:</b> {fmt_levels(snap['a_lay'])}\n"
         f"  🔴 Matched: £{snap['team_a']:,.2f}  (change: +£{da:,.2f})\n\n"
-        f"{b}\n"
+        f"{html.escape(str(b))}\n"
         f"  <b>BACK:</b> {fmt_levels(snap['b_back'])}\n"
         f"  <b>LAY:</b> {fmt_levels(snap['b_lay'])}\n"
         f"  🔴 Matched: £{snap['team_b']:,.2f}  (change: +£{db:,.2f})\n"
@@ -271,7 +332,7 @@ def run_cycle(db, telegram, selections):
         fixture = " v ".join(sorted((canonical(selection["team_a"]), canonical(selection["team_b"]))))
         event_id, event = get_event(selection)
         if not event_id:
-            LOG.info("Selected fixture not yet in Odds API event catalogue: %s", fixture)
+            LOG.error("Selected fixture not yet in Odds API event catalogue after paginated discovery: %s", fixture)
             continue
         market_meta = get_market_metadata(event_id)
         snap = snapshot_for(selection, event_id)
@@ -290,6 +351,9 @@ def run_cycle(db, telegram, selections):
         if closed:
             continue
         LOG.info("Fresh exchange snapshot sampled for %s; Telegram cadence remains %ss.", fixture, REPORT_SECONDS)
+        if snap.get("suspended"):
+            LOG.warning("Selected Match Odds market is temporarily %s; retaining monitoring state: %s", snap["status"], fixture)
+            continue
         if snap.get("closed"):
             if message_id is not None:
                 closing = (f"Tournament: {event.get('competition_name') or 'Not provided'}\n"
