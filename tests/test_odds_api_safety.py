@@ -46,6 +46,14 @@ class OddsApiSafetyTests(unittest.TestCase):
         self.assertEqual(result["team_b"], 200.0)
         self.assertEqual(result["total"], 300.0)
 
+    def test_ignores_other_two_runner_moneyline_markets_by_exact_id(self):
+        body = dict(self.body)
+        other = dict(self.body["items"][0], exchange_market_id="other-market")
+        body["items"] = [other, self.body["items"][0]]
+        result = self.snapshot(body)
+        self.assertEqual(result["market_id"], "market-1")
+        self.assertEqual(result["total"], 300.0)
+
     def test_suspended_market_is_not_marked_terminal(self):
         body = self.body.copy()
         body["items"] = [dict(self.body["items"][0], status="SUSPENDED")]
