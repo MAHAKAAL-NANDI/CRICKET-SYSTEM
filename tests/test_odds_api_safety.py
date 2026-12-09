@@ -77,7 +77,7 @@ class OddsApiSafetyTests(unittest.TestCase):
 
     def test_snapshot_market_id_must_match_metadata(self):
         body = dict(self.body)
-        body["items"] = [dict(self.body["items"][0], market_id="wrong-market")]
+        body["items"] = [dict(self.body["items"][0], exchange_market_id="wrong-market")]
         with self.assertRaisesRegex(RuntimeError, "market ID"):
             self.snapshot(body)
 
