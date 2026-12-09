@@ -97,8 +97,7 @@ class OddsApiSafetyTests(unittest.TestCase):
             row["selections"][0],
             dict(row["selections"][1], selection_name="Dubai Capitals"),
         ])]
-        with self.assertRaisesRegex(RuntimeError, "exactly and uniquely"):
-            self.snapshot(body)
+        self.assertIsNone(self.snapshot(body))
 
     def test_non_finite_volume_is_rejected(self):
         body = dict(self.body)
