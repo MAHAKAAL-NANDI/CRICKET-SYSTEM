@@ -6,7 +6,7 @@ from cricket_monitor.odds_api_worker import fmt_levels, format_report
 class OddsApiTelegramFormatTests(unittest.TestCase):
     def test_back_and_lay_show_prices_without_available_sizes(self):
         levels = [(1.91, 500.0), (1.92, 250.0), (1.93, 100.0)]
-        self.assertEqual(fmt_levels(levels), "1.91 | 1.92 | 1.93")
+        self.assertEqual(fmt_levels(levels), "1.91")
 
     def test_report_matches_requested_notification_layout(self):
         selection = {"team_a": "Dubai Capitals", "team_b": "Sharjah Warriorz"}
@@ -24,9 +24,9 @@ class OddsApiTelegramFormatTests(unittest.TestCase):
         self.assertTrue(message.startswith(
             "Tournament: International League T20\nTOTAL VOLUME  = £77,421,629.94\n\n"
         ))
-        self.assertIn("Dubai Capitals\n  <b>BACK:</b> 1.91\n  <b>LAY:</b> 1.92\n", message)
+        self.assertIn("Dubai Capitals\n  BACK: 1.91  LAY: 1.92\n", message)
         self.assertIn("  🔴 Matched: £937,897.23  (change: +£7,277.29)", message)
-        self.assertIn("Sharjah Warriorz\n  <b>BACK:</b> 2.10\n  <b>LAY:</b> 2.12\n", message)
+        self.assertIn("Sharjah Warriorz\n  BACK: 2.10  LAY: 2.12\n", message)
         self.assertIn("  🔴 Matched: £76,483,732.71  (change: +£1,133,132.33)", message)
         self.assertNotIn("£100.00", message)
         self.assertNotIn("Market status:", message)
