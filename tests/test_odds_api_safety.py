@@ -55,6 +55,19 @@ class OddsApiSafetyTests(unittest.TestCase):
         self.assertEqual(result["market_id"], "1.266646766")
         self.assertEqual(result["total"], 300.0)
 
+    def test_non_gbp_exact_market_is_skipped_without_publishing(self):
+        body = dict(self.body)
+        body["items"] = [dict(self.body["items"][0], currency="INR")]
+        self.assertIsNone(self.snapshot(body))
+
+    def test_gbp_market_wins_over_non_gbp_duplicate(self):
+        body = dict(self.body)
+        non_gbp = dict(self.body["items"][0], currency="INR")
+        body["items"] = [non_gbp, self.body["items"][0]]
+        result = self.snapshot(body)
+        self.assertEqual(result["market_id"], "1.266646766")
+        self.assertEqual(result["total"], 300.0)
+
     def test_suspended_market_is_not_marked_terminal(self):
         body = self.body.copy()
         body["items"] = [dict(self.body["items"][0], status="SUSPENDED")]
