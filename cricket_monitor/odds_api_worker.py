@@ -197,22 +197,23 @@ def snapshot_for(selection, event_id):
     )
     if status != 200 or not isinstance(body, dict):
         raise RuntimeError("Odds API exchange snapshot returned an invalid response.")
+    metadata = get_market_metadata(event_id)
+    if not metadata.get("market_id"):
+        raise RuntimeError("No unique verified full-match Match Odds market ID was returned.")
     books = [
         book for book in (body.get("items") or [])
         if str(book.get("exchange") or "").casefold() == "betfair"
         and str(book.get("market_key") or "").casefold() == "moneyline"
         and str(book.get("period") or "full time").casefold() in {"full time", "full_time", "full-time", "match"}
+        and str(book.get("exchange_market_id") or book.get("market_id") or "") == metadata["market_id"]
         and len(book.get("selections") or []) == 2
     ]
     if len(books) != 1:
         if not books:
             return None
-        raise RuntimeError("Multiple two-runner Match Odds markets found; refusing to choose.")
+        raise RuntimeError("Multiple snapshots found for the verified Match Odds market; refusing to choose.")
     book = books[0]
-    metadata = get_market_metadata(event_id)
     market_id = str(book.get("exchange_market_id") or book.get("market_id") or "")
-    if not metadata.get("market_id") or market_id != metadata["market_id"]:
-        raise RuntimeError("Snapshot market ID does not match the verified full-match Match Odds market.")
     if str(book.get("currency") or "").upper() != "GBP":
         raise RuntimeError("Selected exchange market is not denominated in GBP.")
     market_status = str(book.get("status") or "UNKNOWN").upper()
