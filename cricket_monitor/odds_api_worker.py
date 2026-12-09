@@ -198,19 +198,24 @@ def snapshot_for(selection, event_id):
     if status != 200 or not isinstance(body, dict):
         raise RuntimeError("Odds API exchange snapshot returned an invalid response.")
     metadata = get_market_metadata(event_id)
-    if not metadata.get("market_id"):
-        raise RuntimeError("No unique verified full-match Match Odds market ID was returned.")
     raw_books = body.get("items") or []
-    books = [
+    expected = {canonical(selection["team_a"]), canonical(selection["team_b"])}
+    candidate_books = [
         book for book in raw_books
         if str(book.get("exchange") or "").casefold() == "betfair"
         and str(book.get("market_key") or "").casefold() == "moneyline"
         and str(book.get("period") or "full time").casefold() in {
             "full time", "full_time", "full-time", "full match", "full_match", "match"
         }
-        and str(book.get("exchange_market_id") or book.get("market_id") or "") == metadata["market_id"]
         and len(book.get("selections") or []) == 2
     ]
+    books = []
+    for candidate in candidate_books:
+        names = [canonical(x.get("selection_name")) for x in candidate.get("selections") or []]
+        if len(set(names)) == 2 and set(names) == expected:
+            if metadata.get("runner_names") and set(metadata["runner_names"]) != expected:
+                continue
+            books.append(candidate)
     if len(books) != 1:
         if not books:
             descriptors = [{
@@ -219,14 +224,14 @@ def snapshot_for(selection, event_id):
                 "period": x.get("period"),
                 "exchange_market_id": x.get("exchange_market_id") or x.get("market_id"),
                 "status": x.get("status"),
-                "runners": len(x.get("selections") or []),
-            } for x in raw_books[:12]]
+                "runner_names": [y.get("selection_name") for y in x.get("selections") or []],
+            } for x in candidate_books[:12]]
             LOG.warning(
-                "No exact Betfair full-match snapshot for verified market_id=%s; available market descriptors=%s",
-                metadata["market_id"], descriptors
+                "No exact Betfair full-match snapshot for selected runner pair %s; metadata runners=%s; candidates=%s",
+                sorted(expected), metadata.get("runner_names") or "not supplied", descriptors
             )
             return None
-        raise RuntimeError("Multiple snapshots found for the verified Match Odds market; refusing to choose.")
+        raise RuntimeError("Multiple exact Betfair full-match snapshots found for the selected runner pair; refusing to choose.")
     book = books[0]
     market_id = str(book.get("exchange_market_id") or book.get("market_id") or "")
     if str(book.get("currency") or "").upper() != "GBP":
