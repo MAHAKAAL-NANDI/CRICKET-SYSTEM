@@ -234,8 +234,8 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     assert len(capture.sent) == 1
     message = capture.sent[0]
     assert message.startswith("Tournament: ILT20\nTOTAL VOLUME  = £2,435.12\n\n")
-    assert "MI Emirates\n  <b>BACK:</b> 1.85\n  <b>LAY:</b> 1.87\n  🔴 Matched: £724.65  (change: +£0.00)" in message
-    assert "Sharjah Warriors\n  <b>BACK:</b> 2.10\n  <b>LAY:</b> 2.12\n  🔴 Matched: £1,710.47  (change: +£0.00)" in message
+    assert "MI Emirates\n  BACK: 1.85  LAY: 1.87\n  🔴 Matched: £724.65  (change: +£0.00)" in message
+    assert "Sharjah Warriors\n  BACK: 2.10  LAY: 2.12\n  🔴 Matched: £1,710.47  (change: +£0.00)" in message
     assert "PAIRED AVAILABLE LIQUIDITY" not in message
     assert "Market status:" not in message
     assert "Available:" not in message
