@@ -32,6 +32,18 @@ def norm(s: Any) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip().casefold()
 
 
+# Explicit franchise-name continuity only; no prefix or fuzzy matching.
+TEAM_ALIASES = {
+    "sharjah warriors": "sharjah warriors",
+    "sharjah warriorz": "sharjah warriors",
+}
+
+
+def canonical_team(s: Any) -> str:
+    value = norm(s)
+    return TEAM_ALIASES.get(value, value)
+
+
 def load_selections() -> list[dict[str, str]]:
     path = Path(os.getenv("SELECTION_FILE", "config/selected_matches.json"))
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -42,9 +54,9 @@ def load_selections() -> list[dict[str, str]]:
     seen = set()
     for m in matches:
         a, b = str(m.get("team_a", "")).strip(), str(m.get("team_b", "")).strip()
-        if not a or not b or norm(a) == norm(b):
+        if not a or not b or canonical_team(a) == canonical_team(b):
             raise RuntimeError("Every selection needs two distinct exact team names.")
-        key = tuple(sorted((norm(a), norm(b))))
+        key = tuple(sorted((canonical_team(a), canonical_team(b))))
         if key in seen:
             raise RuntimeError("Duplicate selected fixture.")
         seen.add(key)
@@ -247,8 +259,8 @@ class Worker:
             event_id = book_key.split(":", 1)[1] if ":" in book_key else book_key
             if norm(ev.head.get("sport")) != "cricket":
                 continue
-            teams = {norm(ev.head.get("team1")), norm(ev.head.get("team2"))}
-            if teams != {norm(a), norm(b)}:
+            teams = {canonical_team(ev.head.get("team1")), canonical_team(ev.head.get("team2"))}
+            if teams != {canonical_team(a), canonical_team(b)}:
                 continue
             grouped: dict[str, list[dict]] = {}
             for row in ev.rows.values():
@@ -257,16 +269,16 @@ class Worker:
             for market_id, rows in grouped.items():
                 by_runner = {}
                 for row in rows:
-                    runner = norm(row.get("runner"))
-                    if runner in {norm(a), norm(b)} and normalized_handicap(row.get("handicap", 0)) == "0":
+                    runner = canonical_team(row.get("runner"))
+                    if runner in {canonical_team(a), canonical_team(b)} and normalized_handicap(row.get("handicap", 0)) == "0":
                         by_runner[runner] = row
-                if set(by_runner) != {norm(a), norm(b)} or len(rows) != 2:
+                if set(by_runner) != {canonical_team(a), canonical_team(b)} or len(rows) != 2:
                     continue
-                va, vb = by_runner[norm(a)].get("matched"), by_runner[norm(b)].get("matched")
+                va, vb = by_runner[canonical_team(a)].get("matched"), by_runner[canonical_team(b)].get("matched")
                 if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in (va, vb)):
                     continue
                 status = ev.statuses.get(market_id, "UNKNOWN")
-                row_a, row_b = by_runner[norm(a)], by_runner[norm(b)]
+                row_a, row_b = by_runner[canonical_team(a)], by_runner[canonical_team(b)]
                 matches.append((ev.feed, event_id, market_id, str(ev.head.get("tournament") or ""),
                                  float(va), float(vb), status,
                                  row_a.get("backOdds"), row_a.get("backSize"),
@@ -378,7 +390,7 @@ class Worker:
         if time.monotonic() - self.last_frame > MAX_STALE_SECONDS:
             raise RuntimeError("Live feed stale: no WebSocket frame received within 45 seconds.")
         for selection in self.selections:
-            fixture = " v ".join(sorted((norm(selection["team_a"]), norm(selection["team_b"]))))
+            fixture = " v ".join(sorted((canonical_team(selection["team_a"]), canonical_team(selection["team_b"]))))
             cur = self.selected_snapshot(selection)
             if cur is None:
                 continue
