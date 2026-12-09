@@ -242,3 +242,34 @@ def test_fresh_prematch_snapshot_reports_runner_amounts_even_before_status_delta
     assert "Last update: " in message
     assert message.rstrip().endswith("IST")
     assert capture.edited == []
+
+
+
+def test_explicit_sharjah_franchise_rename_alias_maps_exact_runner_identity():
+    worker = make_worker()
+    ev = Event(
+        head={"team1": "MI Emirates", "team2": "Sharjah Warriorz", "sport": "cricket", "tournament": "ILT20"},
+        rows={
+            row_key(runner("MI Emirates", 1, 125.5)): runner("MI Emirates", 1, 125.5),
+            row_key(runner("Sharjah Warriorz", 2, 98.25)): runner("Sharjah Warriorz", 2, 98.25),
+        },
+        statuses={"1.234": "OPEN"},
+    )
+    worker.book["event-rename"] = ev
+    result = worker.selected_snapshot(worker.selections[0])
+    assert result is not None
+    assert result[3:5] == (125.5, 98.25)
+
+
+def test_sharjah_alias_does_not_allow_abbreviated_or_prefix_runner_names():
+    worker = make_worker()
+    ev = Event(
+        head={"team1": "MI Emirates", "team2": "Sharjah Warriors", "sport": "cricket"},
+        rows={
+            row_key(runner("MI Emirates", 1, 125.5)): runner("MI Emirates", 1, 125.5),
+            row_key(runner("Sharjah War", 2, 98.25)): runner("Sharjah War", 2, 98.25),
+        },
+        statuses={"1.234": "OPEN"},
+    )
+    worker.book["event-prefix"] = ev
+    assert worker.selected_snapshot(worker.selections[0]) is None
