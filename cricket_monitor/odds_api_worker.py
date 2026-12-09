@@ -199,7 +199,9 @@ def snapshot_for(selection, event_id):
         raise RuntimeError("Odds API exchange snapshot returned an invalid response.")
     books = [
         book for book in (body.get("items") or [])
-        if str(book.get("market_key") or "").casefold() == "moneyline"
+        if str(book.get("exchange") or "betfair").casefold() == "betfair"
+        and str(book.get("market_key") or "").casefold() == "moneyline"
+        and str(book.get("period") or "full time").casefold() in {"full time", "full_time", "full-time", "match"}
         and len(book.get("selections") or []) == 2
     ]
     if len(books) != 1:
