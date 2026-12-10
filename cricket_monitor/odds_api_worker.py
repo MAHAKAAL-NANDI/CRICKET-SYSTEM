@@ -30,7 +30,7 @@ DISCOVERY_SECONDS = 120.0
 MAX_SOURCE_AGE_SECONDS = 45.0
 EVENT_PAGE_LIMIT = 1000
 EVENT_MAX_PAGES = 10
-TERMINAL_STATUSES = {"SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
+TERMINAL_STATUSES = {"CLOSED", "SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
 IST = ZoneInfo("Asia/Kolkata")
 LOG = logging.getLogger("odds-api-cricket-worker")
 
@@ -413,6 +413,8 @@ class Worker:
             return
         event_id, event = found
         snap = await asyncio.to_thread(self.snapshot, selection, event_id)
+        if snap is not None and not snap.get("terminal") and not snap.get("tournament"):
+            snap["tournament"] = event.get("league") or event.get("competition") or event.get("tournament") or ""
         if snap is None:
             return
         row = self.db.execute(
