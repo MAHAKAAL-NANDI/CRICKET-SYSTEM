@@ -1,0 +1,74 @@
+import sqlite3
+import time
+import unittest
+from unittest.mock import patch
+
+from cricket_monitor.odds_api_worker import Worker, currency_prefix, parse_timestamp
+
+
+def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=True):
+    selections = [
+        {"selection_name": "Dubai Capitals", "traded_volume": 125.5 if traded else None,
+         "available_to_back": [{"price": 2.1, "size": 10}],
+         "available_to_lay": [{"price": 2.12, "size": 12}]},
+        {"selection_name": "Gulf Giants", "traded_volume": 200.25,
+         "available_to_back": [{"price": 1.9, "size": 8}],
+         "available_to_lay": [{"price": 1.92, "size": 9}]},
+    ]
+    if include_draw:
+        selections.append({"selection_name": "The Draw", "traded_volume": 20.0})
+    return {
+        "exchange": "betfair",
+        "market_name": name,
+        "period": "full time",
+        "status": "open",
+        "in_play": True,
+        "currency": currency,
+        "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)),
+        "exchange_market_id": "1.234",
+        "selections": selections,
+    }
+
+
+class OddsApiWorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.selection = {"team_a": "Dubai Capitals", "team_b": "Gulf Giants"}
+        self.worker = Worker([self.selection], sqlite3.connect(":memory:"), object())
+
+    def snapshot(self, item):
+        with patch("cricket_monitor.odds_api_worker.request_json",
+                   return_value={"items": [item]}):
+            return self.worker.snapshot(self.selection, "event-1")
+
+    def test_two_runner_match_odds_uses_runner_traded_volume(self):
+        result = self.snapshot(market())
+        self.assertEqual(result["team_a"], 125.5)
+        self.assertEqual(result["team_b"], 200.25)
+        self.assertEqual(result["total"], 325.75)
+        self.assertEqual(result["currency"], "AUD")
+
+    def test_three_way_match_odds_excludes_draw(self):
+        result = self.snapshot(market(include_draw=True))
+        self.assertEqual(result["total"], 325.75)
+
+    def test_wrong_market_name_is_rejected(self):
+        self.assertIsNone(self.snapshot(market(name="Match Odds Including Tie")))
+
+    def test_stale_market_is_rejected(self):
+        self.assertIsNone(self.snapshot(market(age=90)))
+
+    def test_missing_runner_volume_is_rejected(self):
+        self.assertIsNone(self.snapshot(market(traded=False)))
+
+    def test_currency_is_never_relabelled(self):
+        self.assertEqual(currency_prefix("GBP"), "£")
+        self.assertEqual(currency_prefix("AUD"), "A$")
+        self.assertEqual(currency_prefix("USD"), "$")
+
+    def test_timestamp_parser_accepts_iso_and_milliseconds(self):
+        self.assertIsNotNone(parse_timestamp("2026-12-10T12:00:00Z"))
+        self.assertIsNotNone(parse_timestamp(1765370000000))
+
+
+if __name__ == "__main__":
+    unittest.main()
