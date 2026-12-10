@@ -175,8 +175,21 @@ def parse_levels(raw: object) -> list[tuple[float, float]]:
     return levels
 
 
-def format_best_price(levels: list[tuple[float, float]]) -> str:
-    return f"{levels[0][0]:.2f}" if levels else "—"
+def format_levels(levels: list[tuple[float, float]], prefix: str) -> str:
+    if not levels:
+        return "—"
+    return " | ".join(f"{price:.2f} ({prefix}{size:,.2f})" for price, size in levels[:3])
+
+
+def format_source_age(seconds: float) -> str:
+    total = max(0, int(seconds))
+    minutes, secs = divmod(total, 60)
+    if minutes < 1:
+        return f"{secs}s"
+    if minutes < 60:
+        return f"{minutes}m {secs}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m"
 
 
 class Telegram:
@@ -395,15 +408,19 @@ class Worker:
         stamp = datetime.now(timezone.utc).astimezone(IST).strftime("%d %b %Y, %I:%M:%S %p IST")
         a, b = html.escape(selection["team_a"]), html.escape(selection["team_b"])
         tournament = html.escape(str(snap["tournament"] or "Not provided"))
+        source_age = format_source_age(snap["source_age"])
         return (
             f"Tournament: {tournament}\n"
-            f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\n\n"
+            f"TOTAL MARKET VOLUME (A + B): {prefix}{snap['total']:,.2f}\n\n"
             f"{a}\n"
-            f"  BACK: {format_best_price(snap['a_back'])}  LAY: {format_best_price(snap['a_lay'])}\n"
-            f"  🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
+            f"BACK: {format_levels(snap['a_back'], prefix)}\n"
+            f"LAY: {format_levels(snap['a_lay'], prefix)}\n"
+            f"🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
             f"{b}\n"
-            f"  BACK: {format_best_price(snap['b_back'])}  LAY: {format_best_price(snap['b_lay'])}\n"
-            f"  🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
+            f"BACK: {format_levels(snap['b_back'], prefix)}\n"
+            f"LAY: {format_levels(snap['b_lay'], prefix)}\n"
+            f"🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
+            f"Source data age: {source_age}\n"
             f"Last update: {stamp}"
         )
 
