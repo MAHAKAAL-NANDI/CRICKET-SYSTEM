@@ -392,6 +392,11 @@ class Worker:
             cur = self.selected_snapshot(selection)
             if cur is None:
                 continue
+            # Once a fixture has appeared on the live board, never fall back
+            # to its prematch copy if it later leaves the live board.
+            if cur[6] != "live" and self.db.execute(
+                    "SELECT 1 FROM live_sessions WHERE fixture=?", (fixture,)).fetchone():
+                continue
             event_id, market_id, tournament, va, vb, status, feed = cur[:7]
             await self.probe_graphs_once(selection, cur)
             row = self.db.execute("SELECT message_id,last_a,last_b,baseline_a,baseline_b,last_report,closed FROM match_state WHERE fixture=?", (fixture,)).fetchone()
