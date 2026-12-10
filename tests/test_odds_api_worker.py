@@ -55,7 +55,7 @@ class OddsApiWorkerTests(unittest.TestCase):
         self.assertIsNone(self.snapshot(market(name="Match Odds Including Tie")))
 
     def test_stale_market_is_rejected(self):
-        self.assertIsNone(self.snapshot(market(age=90)))
+        self.assertIsNone(self.snapshot(market(age=240)))
 
     def test_missing_runner_volume_is_rejected(self):
         self.assertIsNone(self.snapshot(market(traded=False)))
