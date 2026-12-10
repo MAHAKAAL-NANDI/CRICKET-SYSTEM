@@ -89,7 +89,7 @@ class OddsApiWorkerTests(unittest.TestCase):
         self.assertEqual(result["team_b"], 2.00)
         self.assertEqual(result["total"], 3.00)
 
-    def test_telegram_report_includes_three_level_back_lay_ladders_and_source_age(self):
+    def test_telegram_report_uses_requested_compact_format(self):
         snap = {
             "currency": "GBP", "total": 325.75, "team_a": 125.50, "team_b": 200.25,
             "a_back": [(2.18, 8.36), (2.16, 15.10), (2.14, 25.81)],
@@ -100,11 +100,15 @@ class OddsApiWorkerTests(unittest.TestCase):
             "tournament": "International League T20",
         }
         message = self.worker.report_text(self.selection, snap, None)
-        self.assertIn("TOTAL MARKET VOLUME (A + B): £325.75", message)
-        self.assertIn("BACK: 2.18 (£8.36) | 2.16 (£15.10) | 2.14 (£25.81)", message)
-        self.assertIn("LAY: 2.20 (£7.16) | 2.24 (£19.73) | 2.26 (£52.40)", message)
-        self.assertIn("Source data age: 28s", message)
-        self.assertIn("change: +£0.00", message)
+        self.assertIn("TOTAL VOLUME  = £325.75", message)
+        self.assertIn("  BACK: 2.18  LAY: 2.20", message)
+        self.assertIn("  BACK: 1.84  LAY: 1.85", message)
+        self.assertIn("🔴 Matched: £125.50  (change: +£0.00)", message)
+        self.assertIn("🔴 Matched: £200.25  (change: +£0.00)", message)
+        self.assertIn("Last update:", message)
+        self.assertNotIn("Source data age:", message)
+        self.assertNotIn(" | ", message)
+        self.assertNotIn(" (£", message)
 
     def test_timestamp_parser_accepts_iso_and_milliseconds(self):
         self.assertIsNotNone(parse_timestamp("2026-12-10T12:00:00Z"))
