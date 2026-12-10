@@ -27,7 +27,7 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 5.0
 REPORT_SECONDS = 300.0
 DISCOVERY_SECONDS = 120.0
-MAX_SOURCE_AGE_SECONDS = 45.0
+MAX_SOURCE_AGE_SECONDS = 180.0
 EVENT_PAGE_LIMIT = 1000
 EVENT_MAX_PAGES = 10
 TERMINAL_STATUSES = {"CLOSED", "SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
@@ -403,6 +403,7 @@ class Worker:
             f"<b>BACK:</b> {format_levels(snap['b_back'], prefix)}\n"
             f"<b>LAY:</b> {format_levels(snap['b_lay'], prefix)}\n"
             f"🔴 <b>Matched:</b> {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
+            f"Source data age: {snap['source_age']:.0f}s\n"
             f"Last update: {stamp}"
         )
 
