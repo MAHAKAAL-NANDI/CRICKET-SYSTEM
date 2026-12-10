@@ -57,16 +57,17 @@ Keep `BETFAIR_ODDS_API_KEY`, `ODDSPAPI_API_KEY` (legacy diagnostic only, if stil
 
 
 ## Continuous Betfair worker
-The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and packaged by the root `Dockerfile`. It uses the dedicated live WebSocket endpoint in `delta` mode, resolves only the exact team names in `config/selected_matches.json`, and reports separate per-runner cumulative matched GBP values. It does not auto-add matches.
+The continuous worker is implemented in `cricket_monitor/betfair_worker.py` and packaged by the root `Dockerfile`. Production uses the Betfair Odds API REST livemap, not its optional WebSocket add-on. It polls the live and prematch cricket feeds once per second (two requests/second), resolves only the exact operator-selected teams and Match Odds runners, and reports separate per-runner cumulative matched GBP values. It never auto-adds fixtures.
 
-The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to the configured `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
+The worker needs a persistent Railway volume mounted at `/data`, plus Railway service variables `BETFAIR_ODDS_API_KEY` and `CRICKET_TELEGRAM_BOT_TOKEN`. Telegram chat ID defaults to `1834313082`. It must run as a continuous service with restart policy ALWAYS, not as a cron job.
 
-**Deployment status (2026-12-10):** Railway's latest deployment completed successfully with the Betfair WebSocket worker, persistent `/data` volume, and restart policy configured. Runtime authentication succeeded and the worker subscribed to both live and prematch cricket feeds. The latest live snapshot contained no events and the prematch snapshot contained 26 events, but the configured Sharjah Warriors v Abu Dhabi Knight Riders fixture was not among the matched markets. No runner volumes or Telegram message were produced during this check; production alerting remains blocked for this selected fixture until it appears and passes exact runner validation.
+The startup entitlement check requires an active paid REST plan with both `rest_live` and `rest_prematch` capabilities and a rate limit of at least two requests/second. The free trial's 100-requests/day allowance is not sufficient for one-second monitoring. The WebSocket add-on is not required.
 
+**Deployment status (2026-12-10):** Railway logs showed the worker repeatedly rejecting the inactive WebSocket entitlement. The REST-polling replacement is being validated before it is treated as operational. A successful Railway deployment alone is not proof of live data or Telegram delivery.
 
-## Live ladder and calculation trial
-- The current provider exposes up to three available-to-back and three available-to-lay levels per Match Odds runner, with price and available size at each level.
-- The worker displays those three levels for both selected teams. It also shows two paired-liquidity totals: Team A BACK + Team B LAY, and Team B BACK + Team A LAY. These are explicitly labelled **available liquidity, not traded money**.
-- Once the selected Match Odds market appears on the provider's `live` feed with status `OPEN`, the worker starts recording one observation per second to the persistent SQLite volume. Each observation stores both runners' cumulative matched values and all four three-level ladders. Observations are retained for seven days.
-- The Telegram report is refreshed immediately when live monitoring starts, then edited every five minutes in the same message. This preserves the no-repeat-notification behaviour.
-- The provider does **not** expose market-wide BACK-initiated versus LAY-initiated matched amounts, full depth beyond three levels, or the full traded-by-price ladder. The worker must not label available sizes as traded amounts or claim an exact BACK/LAY traded split. The live trial records observable data so the calculation method can be assessed without inventing unavailable fields.
+## Live volume sampling and Telegram updates
+- Each REST livemap response must contain a fresh `meta.stale=false` flag and a valid `liveMap`; stale or malformed responses are rejected.
+- The worker replaces each feed's cached book from the complete REST snapshot, then samples each selected runner's cumulative `matched` GBP value once per polling cycle.
+- A fixture is treated as live only while it is present on the fresh `live` feed. REST snapshots do not expose the WebSocket market-status envelope, so the worker does not invent an `OPEN` or `CLOSED` status. If a fixture has already appeared live, it will not fall back to a prematch copy after leaving the live board.
+- The first report is sent when the selected fixture is found; subsequent reports edit the same Telegram message every five minutes. The timestamp is generated at each successful report in IST.
+- The provider's BACK/LAY sizes and ladders are available liquidity, not traded money. The report's runner matched values remain the only volume figures; no side-specific traded split is inferred.
