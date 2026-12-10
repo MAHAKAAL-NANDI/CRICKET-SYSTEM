@@ -57,6 +57,21 @@ class OddsApiWorkerTests(unittest.TestCase):
     def test_stale_market_is_rejected(self):
         self.assertIsNone(self.snapshot(market(age=1900)))
 
+    def test_market_older_than_180_seconds_is_rejected(self):
+        self.assertIsNone(self.snapshot(market(age=181)))
+
+    def test_suspended_market_is_suppressed_not_marked_terminal(self):
+        self.assertIsNone(self.snapshot(market(status="suspended")))
+
+    def test_unknown_market_status_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "Unrecognised Betfair market status"):
+            self.snapshot(market(status="halted"))
+
+    def test_missing_market_id_is_rejected(self):
+        item = market()
+        item.pop("exchange_market_id")
+        self.assertIsNone(self.snapshot(item))
+
     def test_missing_runner_volume_is_rejected(self):
         self.assertIsNone(self.snapshot(market(traded=False)))
 
