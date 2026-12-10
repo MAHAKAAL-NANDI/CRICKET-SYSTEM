@@ -419,19 +419,19 @@ class Worker:
         stamp = datetime.now(timezone.utc).astimezone(IST).strftime("%d %b %Y, %I:%M:%S %p IST")
         a, b = html.escape(selection["team_a"]), html.escape(selection["team_b"])
         tournament = html.escape(str(snap["tournament"] or "Not provided"))
-        source_age = format_source_age(snap["source_age"])
+
+        def best_price(levels: list[tuple[float, float]]) -> str:
+            return f"{levels[0][0]:.2f}" if levels else "—"
+
         return (
             f"Tournament: {tournament}\n"
-            f"TOTAL MARKET VOLUME (A + B): {prefix}{snap['total']:,.2f}\n\n"
+            f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\n\n"
             f"{a}\n"
-            f"BACK: {format_levels(snap['a_back'], prefix)}\n"
-            f"LAY: {format_levels(snap['a_lay'], prefix)}\n"
-            f"🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
+            f"  BACK: {best_price(snap['a_back'])}  LAY: {best_price(snap['a_lay'])}\n"
+            f"  🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
             f"{b}\n"
-            f"BACK: {format_levels(snap['b_back'], prefix)}\n"
-            f"LAY: {format_levels(snap['b_lay'], prefix)}\n"
-            f"🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
-            f"Source data age: {source_age}\n"
+            f"  BACK: {best_price(snap['b_back'])}  LAY: {best_price(snap['b_lay'])}\n"
+            f"  🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
             f"Last update: {stamp}"
         )
 
