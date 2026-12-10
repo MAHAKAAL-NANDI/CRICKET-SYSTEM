@@ -65,6 +65,15 @@ class OddsApiWorkerTests(unittest.TestCase):
         self.assertEqual(currency_prefix("AUD"), "A$")
         self.assertEqual(currency_prefix("USD"), "$")
 
+    def test_total_reconciles_to_rounded_team_values(self):
+        item = market()
+        item["selections"][0]["traded_volume"] = 1.004
+        item["selections"][1]["traded_volume"] = 2.004
+        result = self.snapshot(item)
+        self.assertEqual(result["team_a"], 1.00)
+        self.assertEqual(result["team_b"], 2.00)
+        self.assertEqual(result["total"], 3.00)
+
     def test_timestamp_parser_accepts_iso_and_milliseconds(self):
         self.assertIsNotNone(parse_timestamp("2026-12-10T12:00:00Z"))
         self.assertIsNotNone(parse_timestamp(1765370000000))
