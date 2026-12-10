@@ -44,7 +44,7 @@ DRAW_NAMES = {"draw", "the draw", "tie", "the tie"}
 
 
 def norm(value: object) -> str:
-    return re.sub(r"\\s+", " ", str(value or "")).strip().casefold()
+    return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
 
 def canonical(value: object) -> str:
