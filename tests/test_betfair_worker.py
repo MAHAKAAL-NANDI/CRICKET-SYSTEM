@@ -273,3 +273,59 @@ def test_sharjah_alias_does_not_allow_abbreviated_or_prefix_runner_names():
     )
     worker.book["event-prefix"] = ev
     assert worker.selected_snapshot(worker.selections[0]) is None
+
+
+def test_fresh_rest_live_snapshot_is_reported_without_websocket_market_status():
+    class TelegramCapture:
+        def __init__(self):
+            self.sent = []
+            self.edited = []
+
+        def send(self, text):
+            self.sent.append(text)
+            return 88
+
+        def edit(self, message_id, text):
+            self.edited.append((message_id, text))
+
+    worker = make_worker()
+    capture = TelegramCapture()
+    worker.telegram = capture
+    worker.db.executescript("""
+        CREATE TABLE live_observations (
+            fixture TEXT NOT NULL, observed_at INTEGER NOT NULL, market_id TEXT NOT NULL,
+            team_a_matched REAL NOT NULL, team_b_matched REAL NOT NULL,
+            team_a_back_ladder TEXT NOT NULL, team_a_lay_ladder TEXT NOT NULL,
+            team_b_back_ladder TEXT NOT NULL, team_b_lay_ladder TEXT NOT NULL,
+            PRIMARY KEY (fixture, observed_at)
+        );
+        CREATE TABLE live_sessions (
+            fixture TEXT PRIMARY KEY, started_at INTEGER NOT NULL, market_id TEXT NOT NULL
+        );
+    """)
+    a = runner("MI Emirates", 1, 1250.25)
+    b = runner("Sharjah Warriors", 2, 975.75)
+    worker.apply_snapshot({
+        "type": "snapshot",
+        "feed": "live",
+        "liveMap": {
+            "live-event": {
+                "team1": "MI Emirates",
+                "team2": "Sharjah Warriors",
+                "sport": "cricket",
+                "tournament": "ILT20",
+                "markets": [a, b],
+            }
+        },
+    })
+    # REST livemap exposes runner matched totals but not the WS market-status
+    # envelope. The fresh live-feed membership is the live signal.
+    worker.last_frame = time.monotonic()
+    worker.graph_probed.add(("1.234", "1", "2"))
+    asyncio.run(worker.sample_and_report())
+    assert len(capture.sent) == 1
+    assert "TOTAL VOLUME  = £2,226.00" in capture.sent[0]
+    assert "Matched: £1,250.25" in capture.sent[0]
+    assert "Matched: £975.75" in capture.sent[0]
+    assert "Last update: " in capture.sent[0]
+    assert worker.db.execute("SELECT COUNT(*) FROM live_sessions").fetchone()[0] == 1
