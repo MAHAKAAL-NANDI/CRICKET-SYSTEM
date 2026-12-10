@@ -372,6 +372,8 @@ class Worker:
         if va is None or vb is None:
             LOG.warning("Rejecting Match Odds without both runner traded_volume values: event=%s", event_id)
             return None
+        # Round each displayed runner amount first, then sum those displayed values so the Telegram total always reconciles exactly.
+        va, vb = round(va, 2), round(vb, 2)
         return {
             "event_id": event_id,
             "market_id": str(market.get("exchange_market_id") or market.get("id") or ""),
