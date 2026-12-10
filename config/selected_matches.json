@@ -1,8 +1,12 @@
 {
   "matches": [
     {
-      "team_a": "Sharjah Warriors",
-      "team_b": "Abu Dhabi Knight Riders"
+      "team_a": "Dubai Capitals",
+      "team_b": "Gulf Giants"
+    },
+    {
+      "team_a": "South Africa",
+      "team_b": "Bangladesh"
     }
   ]
 }
