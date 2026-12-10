@@ -6,7 +6,7 @@ from unittest.mock import patch
 from cricket_monitor.odds_api_worker import Worker, currency_prefix, parse_timestamp
 
 
-def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=True):
+def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=True, status="open"):
     selections = [
         {"selection_name": "Dubai Capitals", "traded_volume": 125.5 if traded else None,
          "available_to_back": [{"price": 2.1, "size": 10}],
@@ -21,7 +21,7 @@ def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=
         "exchange": "betfair",
         "market_name": name,
         "period": "full time",
-        "status": "open",
+        "status": status,
         "in_play": True,
         "currency": currency,
         "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)),
