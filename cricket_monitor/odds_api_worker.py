@@ -27,10 +27,12 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 5.0
 REPORT_SECONDS = 300.0
 DISCOVERY_SECONDS = 120.0
-MAX_SOURCE_AGE_SECONDS = 1800.0
+MAX_SOURCE_AGE_SECONDS = 180.0
 EVENT_PAGE_LIMIT = 1000
 EVENT_MAX_PAGES = 10
 TERMINAL_STATUSES = {"CLOSED", "SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
+ACTIVE_STATUSES = {"OPEN", "ACTIVE", "IN_PLAY", "TRADING"}
+SUSPENDED_STATUSES = {"SUSPENDED", "INACTIVE"}
 IST = ZoneInfo("Asia/Kolkata")
 LOG = logging.getLogger("odds-api-cricket-worker")
 
@@ -356,10 +358,15 @@ class Worker:
             LOG.warning("Rejecting Betfair Match Odds with no explicit currency: event=%s", event_id)
             return None
         status = norm(market.get("status")).upper()
-        if status in {"SUSPENDED", "INACTIVE"}:
+        if status in SUSPENDED_STATUSES:
+            LOG.info("Suppressing suspended Betfair market: event=%s status=%s", event_id, status)
             return None
         if status in TERMINAL_STATUSES:
             return {"terminal": True, "status": status, "market": market}
+        if status not in ACTIVE_STATUSES:
+            raise RuntimeError(
+                f"Unrecognised Betfair market status {status or '<missing>'!r}; refusing to publish volume."
+            )
         by_name: dict[str, dict] = {}
         for runner in market.get("selections") or []:
             name = canonical(runner.get("selection_name"))
@@ -385,9 +392,13 @@ class Worker:
             return None
         # Round each displayed runner amount first, then sum those displayed values so the Telegram total always reconciles exactly.
         va, vb = round(va, 2), round(vb, 2)
+        market_id = str(market.get("exchange_market_id") or market.get("id") or "").strip()
+        if not market_id:
+            LOG.warning("Rejecting Betfair Match Odds without an exchange market ID: event=%s", event_id)
+            return None
         return {
             "event_id": event_id,
-            "market_id": str(market.get("exchange_market_id") or market.get("id") or ""),
+            "market_id": market_id,
             "tournament": market.get("competition_name") or market.get("competition") or market.get("league") or "",
             "currency": currency,
             "team_a": va,
@@ -436,10 +447,10 @@ class Worker:
         if snap is None:
             return
         row = self.db.execute(
-            "SELECT message_id,last_report,last_a,last_b,currency,closed FROM odds_api_event_state WHERE event_id=?",
+            "SELECT message_id,last_report,last_a,last_b,currency,market_id,closed FROM odds_api_event_state WHERE event_id=?",
             (event_id,),
         ).fetchone()
-        message_id, last_report, last_a, last_b, old_currency, closed = row or (None, None, None, None, None, 0)
+        message_id, last_report, last_a, last_b, old_currency, old_market_id, closed = row or (None, None, None, None, None, None, 0)
         if closed:
             return
         now = time.time()
@@ -457,7 +468,8 @@ class Worker:
                     (event_id,fixture,message_id,last_report,last_a,last_b,currency,market_id,closed)
                 VALUES (?,?,?,?,?,?,?,?,1)
                 ON CONFLICT(event_id) DO UPDATE SET closed=1
-            """, (event_id, fixture, message_id, now, last_a, last_b, old_currency, snap["market"].get("exchange_market_id")))
+            """, (event_id, fixture, message_id, now, last_a, last_b, old_currency,
+                  snap["market"].get("exchange_market_id") or snap["market"].get("id")))
             self.db.commit()
             LOG.info("Terminal market state recorded: fixture=%s status=%s", fixture, snap["status"])
             return
@@ -466,7 +478,22 @@ class Worker:
             # Keep last_a/last_b as the last Telegram-reported values. Updating
             # them every sample would make the next five-minute change appear zero.
             return
-        prior = None if last_a is None or last_b is None or old_currency != snap["currency"] else (float(last_a), float(last_b))
+        same_market_basis = old_market_id == snap["market_id"] and old_currency == snap["currency"]
+        prior = (
+            (float(last_a), float(last_b))
+            if last_a is not None and last_b is not None and same_market_basis
+            else None
+        )
+        if message_id is not None and old_market_id and old_market_id != snap["market_id"]:
+            LOG.warning(
+                "Market ID changed; resetting volume-change baseline: event=%s old_market=%s new_market=%s",
+                event_id, old_market_id, snap["market_id"],
+            )
+        elif message_id is not None and old_currency and old_currency != snap["currency"]:
+            LOG.warning(
+                "Market currency changed; resetting volume-change baseline: event=%s old_currency=%s new_currency=%s",
+                event_id, old_currency, snap["currency"],
+            )
         message = self.report_text(selection, snap, prior)
         if message_id is None:
             message_id = await asyncio.to_thread(self.telegram.send, message)
@@ -528,7 +555,8 @@ async def main() -> None:
     )
     LOG.info(
         "Matched-volume calculation: exact Betfair Match Odds selection.traded_volume for each team; "
-        "total is A+B; draw/tie excluded; currency preserved; stale/missing values suppressed."
+        "total is A+B; draw/tie excluded; currency preserved; source age capped at 180s; "
+        "unknown market statuses and missing market IDs are rejected."
     )
     db = init_db()
     worker = Worker(selections, db, Telegram())

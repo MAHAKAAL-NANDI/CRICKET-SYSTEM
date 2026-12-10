@@ -6,7 +6,7 @@ from unittest.mock import patch
 from cricket_monitor.odds_api_worker import Worker, currency_prefix, parse_timestamp
 
 
-def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=True):
+def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=True, status="open"):
     selections = [
         {"selection_name": "Dubai Capitals", "traded_volume": 125.5 if traded else None,
          "available_to_back": [{"price": 2.1, "size": 10}],
@@ -21,7 +21,7 @@ def market(name="Match Odds", age=2, currency="AUD", include_draw=False, traded=
         "exchange": "betfair",
         "market_name": name,
         "period": "full time",
-        "status": "open",
+        "status": status,
         "in_play": True,
         "currency": currency,
         "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)),
@@ -56,6 +56,21 @@ class OddsApiWorkerTests(unittest.TestCase):
 
     def test_stale_market_is_rejected(self):
         self.assertIsNone(self.snapshot(market(age=1900)))
+
+    def test_market_older_than_180_seconds_is_rejected(self):
+        self.assertIsNone(self.snapshot(market(age=181)))
+
+    def test_suspended_market_is_suppressed_not_marked_terminal(self):
+        self.assertIsNone(self.snapshot(market(status="suspended")))
+
+    def test_unknown_market_status_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "Unrecognised Betfair market status"):
+            self.snapshot(market(status="halted"))
+
+    def test_missing_market_id_is_rejected(self):
+        item = market()
+        item.pop("exchange_market_id")
+        self.assertIsNone(self.snapshot(item))
 
     def test_missing_runner_volume_is_rejected(self):
         self.assertIsNone(self.snapshot(market(traded=False)))
