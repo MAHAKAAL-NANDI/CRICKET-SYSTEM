@@ -1,1 +1,1 @@
-websockets>=13,<16
+# REST polling worker uses only Python standard-library modules.

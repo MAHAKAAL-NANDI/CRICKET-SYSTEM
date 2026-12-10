@@ -17,10 +17,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import websockets
-
-WS_URL = "wss://betfair-odds.com/betfair/v1/stream"
-REST_ME = "https://betfair-odds.com/betfair/v1/me"
+REST_BASE = "https://betfair-odds.com/betfair/v1"
+REST_ME = REST_BASE + "/me"
 DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 1.0
 REPORT_SECONDS = 300.0
@@ -394,6 +392,11 @@ class Worker:
             cur = self.selected_snapshot(selection)
             if cur is None:
                 continue
+            # Once a fixture has appeared on the live board, never fall back
+            # to its prematch copy if it later leaves the live board.
+            if cur[6] != "live" and self.db.execute(
+                    "SELECT 1 FROM live_sessions WHERE fixture=?", (fixture,)).fetchone():
+                continue
             event_id, market_id, tournament, va, vb, status, feed = cur[:7]
             await self.probe_graphs_once(selection, cur)
             row = self.db.execute("SELECT message_id,last_a,last_b,baseline_a,baseline_b,last_report,closed FROM match_state WHERE fixture=?", (fixture,)).fetchone()
@@ -407,9 +410,11 @@ class Worker:
             # prematch board snapshot may not carry status until that market
             # next changes; its runner matched values are still valid source
             # data, so publish them with UNKNOWN explicitly labelled.
-            if status not in {"OPEN", "CLOSED"} and not (feed == "prematch" and status == "UNKNOWN"):
+            # REST livemap snapshots do not expose market status. Presence on
+            # the fresh in-play board is the live signal; never invent OPEN/CLOSED.
+            if status not in {"OPEN", "CLOSED"} and not (feed in {"prematch", "live"} and status == "UNKNOWN"):
                 continue
-            live_now = feed == "live" and status == "OPEN"
+            live_now = feed == "live" and status in {"OPEN", "UNKNOWN"}
             live_started_now = False
             if live_now:
                 self.db.execute(
@@ -465,70 +470,92 @@ class Worker:
             if closed:
                 LOG.info("Market closed; stopped updates for %s", fixture)
 
-    async def run_socket(self) -> None:
-        # Every reconnect starts from a clean book and waits for a fresh snapshot.
-        self.book.clear()
-        self.last_frame = time.monotonic()
-        async with websockets.connect(WS_URL, open_timeout=15, close_timeout=5,
-                                      ping_interval=20, ping_timeout=20,
-                                      max_size=32 * 1024 * 1024) as ws:
-            await ws.send(json.dumps({"action":"authenticate","apiKey":os.environ["BETFAIR_ODDS_API_KEY"]}))
-            authenticated = False
-            subscribed = False
-            async for raw in ws:
-                frame = json.loads(raw)
-                kind = frame.get("type")
-                if kind == "authenticated":
-                    capabilities = set(frame.get("capabilities") or [])
-                    required = {"ws_live", "ws_prematch"}
-                    if frame.get("ws_addon") is not True or not required.issubset(capabilities):
-                        raise RuntimeError("Account must have both live and prematch WebSocket entitlements.")
-                    authenticated = True
-                    await ws.send(json.dumps({"action":"subscribe","feeds":["live","prematch"],"sports":["cricket"],"mode":"delta"}))
-                elif kind == "subscribed":
-                    subscribed = frame.get("feed")
-                    LOG.info("Subscribed to %s cricket feed in delta mode.", subscribed)
-                elif kind == "snapshot":
-                    feed = str(frame.get("feed") or "live")
-                    seq = frame.get("seq")
-                    previous_seq = self.snapshot_seq_by_feed.get(feed)
-                    if seq is None or previous_seq != seq:
-                        self.clear_feed(feed)
-                    self.snapshot_seq_by_feed[feed] = seq
-                    self.apply_snapshot(frame)
-                    LOG.info("Received %s snapshot chunk: events=%d book_events=%d final=%s",
-                             feed, len(frame.get("liveMap") or {}), len(self.book), frame.get("final"))
-                    if "final" not in frame or frame.get("final") is True:
-                        self.last_frame = time.monotonic()
-                        for selection in self.selections:
-                            found = self.selected_snapshot(selection)
-                            LOG.info("Selected fixture check: %s v %s; matched_market=%s feed=%s",
-                                     selection["team_a"], selection["team_b"],
-                                     found is not None, found[6] if found else "none")
-                elif kind == "delta":
-                    self.apply_delta(frame)
-                    feed = str(frame.get("feed") or "live")
-                    LOG.info("Received %s delta: changed_events=%d removed_events=%d book_events=%d",
-                             feed, len(frame.get("events") or {}), len(frame.get("removed") or []), len(self.book))
-                    self.last_frame = time.monotonic()
-                    for selection in self.selections:
-                        found = self.selected_snapshot(selection)
-                        LOG.info("Selected fixture delta check: %s v %s; matched_market=%s status=%s feed=%s",
-                                 selection["team_a"], selection["team_b"],
-                                 found is not None, found[5] if found else "none",
-                                 found[6] if found else "none")
-                elif kind == "ping":
-                    self.last_frame = time.monotonic()
-                    await ws.send(json.dumps({"action":"pong"}))
-                elif kind == "stale":
-                    raise RuntimeError("Provider marked live feed stale.")
-                elif kind == "error":
-                    raise RuntimeError(f"Provider WebSocket error: {frame.get('code')} {frame.get('message')}")
-    async def sampling_loop(self) -> None:
+    @staticmethod
+    def _rest_get_json(url: str, api_key: str) -> dict:
+        request = urllib.request.Request(url, headers={
+            "x-portal-apikey": api_key,
+            "Accept": "application/json",
+            "User-Agent": "CricketMarketMonitor/1.0",
+        })
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                payload = json.loads(response.read(64 * 1024 * 1024).decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raw = exc.read(16_000)
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except Exception:
+                body = {}
+            code = body.get("error", "http_error") if isinstance(body, dict) else "http_error"
+            required = body.get("required_capability") if isinstance(body, dict) else None
+            tier = body.get("current_tier") if isinstance(body, dict) else None
+            raise RuntimeError(
+                f"Betfair REST HTTP {exc.code}: {code}; "
+                f"required_capability={required or 'unknown'}; current_tier={tier or 'unknown'}"
+            ) from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Betfair REST transport error: {exc.reason}") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError("Betfair REST returned a non-object JSON response.")
+        return payload
+
+    async def run_rest_poll(self) -> None:
+        """Poll the provider's supported REST feeds; no WebSocket add-on required."""
+        api_key = os.environ["BETFAIR_ODDS_API_KEY"]
+        account = await asyncio.to_thread(self._rest_get_json, REST_ME, api_key)
+        capabilities = set(account.get("capabilities") or [])
+        required = {"rest_live", "rest_prematch"}
+        tier = str(account.get("tier") or "unknown")
+        if account.get("active") is not True or not required.issubset(capabilities):
+            raise RuntimeError(
+                "Betfair REST access is not active for both feeds; "
+                f"tier={tier}, capabilities={sorted(capabilities)}"
+            )
+        if tier.casefold() in {"trial", "free_trial", "free"}:
+            raise RuntimeError(
+                "The provider trial is limited to 100 REST requests/day; "
+                "one-second live + prematch polling requires an active paid REST plan."
+            )
+        limits = account.get("limits") or {}
+        per_second = limits.get("perSec") if isinstance(limits, dict) else None
+        if isinstance(per_second, (int, float)) and per_second < 2:
+            raise RuntimeError(
+                f"Betfair REST plan limit is {per_second} requests/second; "
+                "two-feed one-second polling requires at least 2."
+            )
+        LOG.info(
+            "Betfair REST access verified: tier=%s capabilities=%s limit_per_sec=%s; "
+            "WebSocket entitlement is not required.",
+            tier, sorted(capabilities), per_second if per_second is not None else "provider default"
+        )
         while True:
-            await asyncio.sleep(SAMPLE_SECONDS)
+            cycle_started = time.monotonic()
+            for feed in ("live", "prematch"):
+                url = f"{REST_BASE}/livemap?feed={feed}&sports=cricket"
+                payload = await asyncio.to_thread(self._rest_get_json, url, api_key)
+                meta = payload.get("meta")
+                live_map = payload.get("liveMap")
+                if not isinstance(meta, dict) or meta.get("stale") is not False:
+                    raise RuntimeError(
+                        f"Betfair {feed} REST board is stale or missing freshness metadata; "
+                        f"meta={meta if isinstance(meta, dict) else 'missing'}"
+                    )
+                if not isinstance(live_map, dict):
+                    raise RuntimeError(f"Betfair {feed} REST response has no valid liveMap.")
+                # REST livemap is a complete snapshot: remove departed events
+                # before applying it so old runner values cannot remain cached.
+                self.clear_feed(feed)
+                self.apply_snapshot({"feed": feed, "liveMap": live_map})
+                LOG.debug(
+                    "BETFAIR_REST_POLL feed=%s events=%s age_ms=%s stale=%s",
+                    feed, meta.get("event_count", len(live_map)),
+                    meta.get("age_ms"), meta.get("stale")
+                )
+            self.last_frame = time.monotonic()
             if self.book:
                 await self.sample_and_report()
+            elapsed = time.monotonic() - cycle_started
+            await asyncio.sleep(max(0.0, SAMPLE_SECONDS - elapsed))
 
 
 def _vexora_shape(value: Any, depth: int = 0) -> dict:
@@ -681,16 +708,8 @@ async def main() -> None:
     delay = 2
     while True:
         try:
-            LOG.info("Connecting to Betfair live cricket WebSocket; selected fixtures=%d", len(selections))
-            sampler = asyncio.create_task(worker.sampling_loop())
-            try:
-                await worker.run_socket()
-            finally:
-                sampler.cancel()
-                try:
-                    await sampler
-                except asyncio.CancelledError:
-                    pass
+            LOG.info("Polling Betfair REST live + prematch cricket feeds; selected fixtures=%d", len(selections))
+            await worker.run_rest_poll()
             delay = 2
         except asyncio.CancelledError:
             raise
