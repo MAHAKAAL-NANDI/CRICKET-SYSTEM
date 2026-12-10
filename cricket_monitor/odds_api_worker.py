@@ -175,10 +175,8 @@ def parse_levels(raw: object) -> list[tuple[float, float]]:
     return levels
 
 
-def format_levels(levels: list[tuple[float, float]], prefix: str) -> str:
-    if not levels:
-        return "No offer"
-    return " | ".join(f"{price:.2f} ({prefix}{size:,.2f})" for price, size in levels)
+def format_best_price(levels: list[tuple[float, float]]) -> str:
+    return f"{levels[0][0]:.2f}" if levels else "—"
 
 
 class Telegram:
@@ -398,17 +396,14 @@ class Worker:
         a, b = html.escape(selection["team_a"]), html.escape(selection["team_b"])
         tournament = html.escape(str(snap["tournament"] or "Not provided"))
         return (
-            f"<b>Tournament: {tournament}</b>\n"
-            f"<b>TOTAL MARKET VOLUME (A + B): {prefix}{snap['total']:,.2f}</b>\n\n"
-            f"<b>{a}</b>\n"
-            f"<b>BACK:</b> {format_levels(snap['a_back'], prefix)}\n"
-            f"<b>LAY:</b> {format_levels(snap['a_lay'], prefix)}\n"
-            f"🔴 <b>Matched:</b> {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
-            f"<b>{b}</b>\n"
-            f"<b>BACK:</b> {format_levels(snap['b_back'], prefix)}\n"
-            f"<b>LAY:</b> {format_levels(snap['b_lay'], prefix)}\n"
-            f"🔴 <b>Matched:</b> {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
-            f"Source data age: {snap['source_age']:.0f}s\n"
+            f"Tournament: {tournament}\n"
+            f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\n\n"
+            f"{a}\n"
+            f"  BACK: {format_best_price(snap['a_back'])}  LAY: {format_best_price(snap['a_lay'])}\n"
+            f"  🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
+            f"{b}\n"
+            f"  BACK: {format_best_price(snap['b_back'])}  LAY: {format_best_price(snap['b_lay'])}\n"
+            f"  🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
             f"Last update: {stamp}"
         )
 
@@ -451,11 +446,8 @@ class Worker:
             return
         due = message_id is None or last_report is None or now - float(last_report) >= REPORT_SECONDS
         if not due:
-            self.db.execute(
-                "UPDATE odds_api_event_state SET last_a=?,last_b=?,currency=?,market_id=? WHERE event_id=?",
-                (snap["team_a"], snap["team_b"], snap["currency"], snap["market_id"], event_id),
-            )
-            self.db.commit()
+            # Keep last_a/last_b as the last Telegram-reported values. Updating
+            # them every sample would make the next five-minute change appear zero.
             return
         prior = None if last_a is None or last_b is None or old_currency != snap["currency"] else (float(last_a), float(last_b))
         message = self.report_text(selection, snap, prior)
