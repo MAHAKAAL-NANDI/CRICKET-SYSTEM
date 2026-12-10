@@ -27,7 +27,7 @@ DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
 SAMPLE_SECONDS = 5.0
 REPORT_SECONDS = 300.0
 DISCOVERY_SECONDS = 120.0
-MAX_SOURCE_AGE_SECONDS = 180.0
+MAX_SOURCE_AGE_SECONDS = 600.0
 EVENT_PAGE_LIMIT = 1000
 EVENT_MAX_PAGES = 10
 TERMINAL_STATUSES = {"CLOSED", "SETTLED", "RESULTED", "FINISHED", "COMPLETED"}
@@ -512,7 +512,7 @@ async def main() -> None:
             if not os.getenv(name):
                 raise RuntimeError(f"Missing required environment variable: {name}")
     LOG.info(
-        "Odds-API.net cricket monitor started: selected=%d sample=%ss Telegram_edit=%ss source_freshness=%ss",
+        "Odds-API.net cricket monitor started: selected=%d sample=%ss Telegram_edit=%ss source_max_age=%ss",
         len(selections), SAMPLE_SECONDS, REPORT_SECONDS, MAX_SOURCE_AGE_SECONDS,
     )
     LOG.info(
