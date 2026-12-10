@@ -148,7 +148,7 @@ def request_json(path: str, params: dict[str, object] | None = None) -> dict:
             except (TypeError, ValueError):
                 delay = min(20.0, 2.0 ** attempt)
             time.sleep(delay + random.uniform(0.0, 0.25))
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             if attempt == 3:
                 raise RuntimeError(f"Odds-API request failed after retries: {type(exc).__name__}") from None
             time.sleep(min(15.0, 2.0 ** attempt) + random.uniform(0.0, 0.25))
