@@ -14,12 +14,24 @@ class TelegramStub:
 
 def make_worker():
     db = sqlite3.connect(":memory:")
-    db.execute("""CREATE TABLE match_state (
-        fixture TEXT PRIMARY KEY, event_id TEXT, market_id TEXT,
-        message_id INTEGER, last_a REAL, last_b REAL,
-        baseline_a REAL, baseline_b REAL, last_report REAL,
-        status TEXT, closed INTEGER NOT NULL DEFAULT 0
-    )""")
+    db.executescript("""
+        CREATE TABLE match_state (
+            fixture TEXT PRIMARY KEY, event_id TEXT, market_id TEXT,
+            message_id INTEGER, last_a REAL, last_b REAL,
+            baseline_a REAL, baseline_b REAL, last_report REAL,
+            status TEXT, closed INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE live_observations (
+            fixture TEXT NOT NULL, observed_at INTEGER NOT NULL, market_id TEXT NOT NULL,
+            team_a_matched REAL NOT NULL, team_b_matched REAL NOT NULL,
+            team_a_back_ladder TEXT NOT NULL, team_a_lay_ladder TEXT NOT NULL,
+            team_b_back_ladder TEXT NOT NULL, team_b_lay_ladder TEXT NOT NULL,
+            PRIMARY KEY (fixture, observed_at)
+        );
+        CREATE TABLE live_sessions (
+            fixture TEXT PRIMARY KEY, started_at INTEGER NOT NULL, market_id TEXT NOT NULL
+        );
+    """)
     return Worker(db, [{"team_a": "MI Emirates", "team_b": "Sharjah Warriors"}], TelegramStub())
 
 
@@ -291,18 +303,6 @@ def test_fresh_rest_live_snapshot_is_reported_without_websocket_market_status():
     worker = make_worker()
     capture = TelegramCapture()
     worker.telegram = capture
-    worker.db.executescript("""
-        CREATE TABLE live_observations (
-            fixture TEXT NOT NULL, observed_at INTEGER NOT NULL, market_id TEXT NOT NULL,
-            team_a_matched REAL NOT NULL, team_b_matched REAL NOT NULL,
-            team_a_back_ladder TEXT NOT NULL, team_a_lay_ladder TEXT NOT NULL,
-            team_b_back_ladder TEXT NOT NULL, team_b_lay_ladder TEXT NOT NULL,
-            PRIMARY KEY (fixture, observed_at)
-        );
-        CREATE TABLE live_sessions (
-            fixture TEXT PRIMARY KEY, started_at INTEGER NOT NULL, market_id TEXT NOT NULL
-        );
-    """)
     a = runner("MI Emirates", 1, 1250.25)
     b = runner("Sharjah Warriors", 2, 975.75)
     worker.apply_snapshot({
