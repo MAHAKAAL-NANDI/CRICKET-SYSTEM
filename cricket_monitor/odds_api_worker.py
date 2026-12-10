@@ -286,6 +286,9 @@ class Worker:
                 matched[fixture] = candidates[0]
         self.events = matched
         self.last_discovery = time.monotonic()
+        for fixture, (event_id, event) in matched.items():
+            LOG.info("Selected fixture resolved: fixture=%s event=%s in_play=%s status=%s start_time=%s",
+                     fixture, event_id, event.get("in_play"), event.get("status"), event.get("start_time"))
         LOG.info("Odds-API discovery complete: selected=%d exact_events=%d pages=%d",
                  len(self.selections), len(matched), min(EVENT_MAX_PAGES, len(pages) // EVENT_PAGE_LIMIT + 1))
 
@@ -334,8 +337,8 @@ class Worker:
             return None
         age = time.time() - observed
         if age < -10 or age > MAX_SOURCE_AGE_SECONDS:
-            LOG.warning("Rejecting stale Betfair Match Odds: event=%s source_age=%.1fs limit=%.1fs",
-                        event_id, age, MAX_SOURCE_AGE_SECONDS)
+            LOG.warning("Rejecting stale Betfair Match Odds: event=%s source_age=%.1fs limit=%.1fs observed_at=%s in_play=%s status=%s",
+                        event_id, age, MAX_SOURCE_AGE_SECONDS, market.get("observed_at"), market.get("in_play"), market.get("status"))
             return None
         currency = str(market.get("currency") or "").strip().upper()
         if not currency:
