@@ -74,6 +74,23 @@ class OddsApiWorkerTests(unittest.TestCase):
         self.assertEqual(result["team_b"], 2.00)
         self.assertEqual(result["total"], 3.00)
 
+    def test_telegram_report_includes_three_level_back_lay_ladders_and_source_age(self):
+        snap = {
+            "currency": "GBP", "total": 325.75, "team_a": 125.50, "team_b": 200.25,
+            "a_back": [(2.18, 8.36), (2.16, 15.10), (2.14, 25.81)],
+            "a_lay": [(2.20, 7.16), (2.24, 19.73), (2.26, 52.40)],
+            "b_back": [(1.84, 284.51), (1.83, 21.11), (1.82, 103.83)],
+            "b_lay": [(1.85, 26.10), (1.86, 41.51), (1.98, 61.33)],
+            "source_age": 28,
+            "tournament": "International League T20",
+        }
+        message = self.worker.report_text(self.selection, snap, None)
+        self.assertIn("TOTAL MARKET VOLUME (A + B): £325.75", message)
+        self.assertIn("BACK: 2.18 (£8.36) | 2.16 (£15.10) | 2.14 (£25.81)", message)
+        self.assertIn("LAY: 2.20 (£7.16) | 2.24 (£19.73) | 2.26 (£52.40)", message)
+        self.assertIn("Source data age: 28s", message)
+        self.assertIn("change: +£0.00", message)
+
     def test_timestamp_parser_accepts_iso_and_milliseconds(self):
         self.assertIsNotNone(parse_timestamp("2026-12-10T12:00:00Z"))
         self.assertIsNotNone(parse_timestamp(1765370000000))
