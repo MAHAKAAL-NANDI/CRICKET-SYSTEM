@@ -55,7 +55,6 @@ jobs:
                       two = str(m.get("outcomeTwoName") or "").strip().casefold()
                       p1 = str(m.get("teamOneName") or "").strip().casefold()
                       p2 = str(m.get("teamTwoName") or "").strip().casefold()
-                      # Match-winner only: outcome labels must be the two unhandicapped participants.
                       exact_pair = bool(one and two and p1 and p2 and ((one == p1 and two == p2) or (one == p2 and two == p1)))
                       if exact_pair and m.get("marketHash") and m.get("hasVolume") is True:
                           candidates.append(m)
@@ -74,7 +73,7 @@ jobs:
                   sums = {True:0,False:0}
                   for t in trades:
                       tid = t.get("tradeId")
-                      if not tid or tid in seen or t.get("marketHash","").lower()!=m["marketHash"].lower() or t.get("isParlay") is True:
+                      if not tid or tid in seen or str(t.get("marketHash","")).lower()!=m["marketHash"].lower() or t.get("isParlay") is True:
                           continue
                       seen.add(tid)
                       try:
