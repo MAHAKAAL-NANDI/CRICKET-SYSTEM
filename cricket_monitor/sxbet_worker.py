@@ -62,6 +62,8 @@ def get_json(path, params):
 def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
     cursor, candidates = "", []
+    pages = market_rows = 0
+    statuses, sport_ids, samples = {}, {}, []
     for _ in range(20):
         params = {"sportIds": "15", "liveOnly": "true", "pageSize": "100"}
         if cursor:
@@ -70,14 +72,23 @@ def discover_market(selection):
         data = payload.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("markets"), list):
             raise SXBetError("SX Bet active-market response has no data.markets array.")
+        pages += 1
         for market in data["markets"]:
-            if not isinstance(market, dict) or market.get("status") not in {"ACTIVE", "LIVE"}:
+            if not isinstance(market, dict):
                 continue
-            if not market.get("marketHash"):
+            market_rows += 1
+            status = str(market.get("status") or "MISSING")
+            statuses[status] = statuses.get(status, 0) + 1
+            sid = str(market.get("sportId") or market.get("sport") or "MISSING")
+            sport_ids[sid] = sport_ids.get(sid, 0) + 1
+            names = (str(market.get("outcomeOneName") or ""), str(market.get("outcomeTwoName") or ""))
+            if len(samples) < 12:
+                samples.append({"status": status, "sportId": sid, "type": market.get("type"),
+                                "outcomes": names, "league": market.get("leagueLabel")})
+            if status not in {"ACTIVE", "LIVE"} or not market.get("marketHash"):
                 continue
-            outcomes = {norm(market.get("outcomeOneName")), norm(market.get("outcomeTwoName"))}
-            # Match only the two exact participant names in the binary outcomes.
-            # SX event-level teamOneName/teamTwoName fields are not consistently populated.
+            outcomes = {norm(names[0]), norm(names[1])}
+            # Exact participant matching only; no fuzzy matching.
             if "" in outcomes or outcomes != expected:
                 continue
             if str(market.get("type", "")).strip() == "201":
@@ -88,6 +99,9 @@ def discover_market(selection):
             break
     else:
         raise SXBetError("SX Bet active-market pagination exceeded safety limit.")
+    LOG.info("SX discovery diagnostics fixture=%s v %s pages=%d rows=%d statuses=%s sportIds=%s samples=%s exactCandidates=%d",
+             selection["team_a"], selection["team_b"], pages, market_rows, statuses, sport_ids,
+             json.dumps(samples, ensure_ascii=False), len(candidates))
     if len(candidates) != 1:
         if len(candidates) > 1:
             LOG.error("Ambiguous exact match-winner markets; suppressing volume for %s v %s",
