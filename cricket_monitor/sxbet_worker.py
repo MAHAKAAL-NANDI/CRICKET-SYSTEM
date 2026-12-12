@@ -105,6 +105,52 @@ def discover_market(selection):
                  query, len(search_rows), json.dumps(sample, default=str)[:5000])
 
     candidates, seen_hashes = [], set()
+
+    # Fallback: SX's active-market catalogue can expose an in-play moneyline
+    # even when the fixture search index omits the event. Scan only cricket
+    # LIVE markets, paginate safely, and still require an exact two-outcome
+    # team-name match before accepting any market.
+    if not fixtures_by_event:
+        pagination_key = ""
+        for page in range(10):
+            params = {"sportIds": "15", "liveOnly": "true", "pageSize": "100"}
+            if pagination_key:
+                params["paginationKey"] = pagination_key
+            try:
+                payload = get_json("/markets/active", params)
+            except Exception as exc:
+                LOG.warning("SX live cricket market scan failed page=%d (%s)",
+                            page + 1, type(exc).__name__)
+                break
+            rows = _rows(payload, "markets")
+            for market in rows:
+                if not isinstance(market, dict):
+                    continue
+                outcomes = market.get("outcomes")
+                if not isinstance(outcomes, list) or len(outcomes) != 2:
+                    continue
+                labels = [str(x.get("label") or "") for x in outcomes if isinstance(x, dict)]
+                if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
+                    continue
+                if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
+                    continue
+                market_type = str(market.get("type") or "").casefold()
+                if market_type not in {"moneyline", "winner", "match_winner", "0"}:
+                    continue
+                market_hash = str(market.get("marketHash") or "").lower()
+                if market_hash and market_hash not in seen_hashes:
+                    normalized = dict(market)
+                    normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
+                    candidates.append(normalized)
+                    seen_hashes.add(market_hash)
+            data = payload.get("data") if isinstance(payload, dict) else {}
+            pagination_key = str((data.get("nextKey") if isinstance(data, dict) else "") or
+                                 payload.get("nextKey") or "")
+            LOG.info("SX live cricket market scan page=%d rows=%d exactWinnerMarkets=%d hasNext=%s",
+                     page + 1, len(rows), len(candidates), bool(pagination_key))
+            if not pagination_key:
+                break
+
     for event_id, fixture in fixtures_by_event.items():
         try:
             payload = get_json("/markets/active", {"eventId": event_id, "pageSize": "100"})
