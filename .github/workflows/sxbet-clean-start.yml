@@ -1,0 +1,35 @@
+name: SX Bet clean-start checks
+on:
+  push:
+    branches: [sxbet-clean-start]
+    paths:
+      - "cricket_monitor/sxbet_public_volume.py"
+      - "cricket_monitor/sxbet_worker.py"
+      - "tests/test_sxbet_public_volume.py"
+      - ".github/workflows/sxbet-clean-start.yml"
+      - "Dockerfile"
+  pull_request:
+    paths:
+      - "cricket_monitor/sxbet_public_volume.py"
+      - "cricket_monitor/sxbet_worker.py"
+      - "tests/test_sxbet_public_volume.py"
+      - "Dockerfile"
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile SX Bet code
+        run: python -m py_compile cricket_monitor/sxbet_public_volume.py cricket_monitor/sxbet_worker.py
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: Run public volume adapter tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest -q tests/test_sxbet_public_volume.py
+      - name: Confirm Docker entrypoint
+        run: grep -F 'cricket_monitor.sxbet_worker' Dockerfile
