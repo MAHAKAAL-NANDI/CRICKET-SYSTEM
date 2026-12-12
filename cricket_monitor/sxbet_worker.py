@@ -135,7 +135,7 @@ def discover_market(selection):
                 if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
                     continue
                 market_type = str(market.get("type") or "").casefold()
-                if market_type not in {"moneyline", "winner", "match_winner", "0"}:
+                if market_type in {"201", "spread", "total", "over_under", "handicap"}:
                     continue
                 market_hash = str(market.get("marketHash") or "").lower()
                 if market_hash and market_hash not in seen_hashes:
