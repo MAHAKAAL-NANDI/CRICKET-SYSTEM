@@ -169,8 +169,9 @@ def discover_market(selection):
                         league_id, type(exc).__name__)
             continue
         fixtures = _rows(fixture_payload)
-        LOG.info("SX active fixtures leagueId=%s label=%s rows=%d",
-                 league_id, str(league.get("label") or league.get("name") or ""), len(fixtures))
+        LOG.info("SX active fixtures leagueId=%s label=%s rows=%d teams=%s",
+                 league_id, str(league.get("label") or league.get("name") or ""), len(fixtures),
+                 ["/".join(_fixture_names(row)) for row in fixtures if isinstance(row, dict)])
 
         matching_events = []
         for fixture in fixtures:
@@ -229,9 +230,10 @@ def discover_market(selection):
         pagination_key = None
         scanned = 0
         for page in range(100):
-            # Include pre-match and in-play active markets. liveOnly=true would
-            # hide upcoming fixtures until the event is already in play.
-            params = {"sportIds": str(sport_id), "pageSize": "100"}
+            # Scan the complete active feed and filter by sport locally. The
+            # sportIds filter has returned empty results despite listed fixtures.
+            # Omitting liveOnly includes pre-match and in-play active markets.
+            params = {"pageSize": "100"}
             if pagination_key:
                 params["paginationKey"] = pagination_key
             try:
