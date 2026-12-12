@@ -1,5 +1,6 @@
 name: SX Bet public volume adapter tests
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "cricket_monitor/sxbet_public_volume.py"
@@ -15,10 +16,25 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pytest
-      - run: python -m py_compile cricket_monitor/sxbet_public_volume.py
-      - run: python -m pytest -q tests/test_sxbet_public_volume.py
+      - name: Diagnose workspace
+        run: |
+          python --version
+          pwd
+          ls -la
+          ls -la cricket_monitor tests
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Compile adapter
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m py_compile cricket_monitor/sxbet_public_volume.py
+      - name: Run adapter tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest -vv -s tests/test_sxbet_public_volume.py
