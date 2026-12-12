@@ -92,21 +92,31 @@ def discover_market(selection):
 
     # SX's developer guide specifies sports -> leagues -> fixtures -> markets.
     # The prior sportIds-only query returned a valid empty page in production.
-    leagues_payload = get_json("/leagues", {"sportId": cricket_id})
-    leagues = _rows(leagues_payload)
-    if not leagues:
-        # Some SX deployments expose only currently active leagues at this route.
-        leagues = _rows(get_json("/leagues/active", {"sportId": cricket_id}))
+    def first_working(paths, params, row_key=None):
+        errors = []
+        for path in paths:
+            try:
+                payload = get_json(path, params)
+                rows = _rows(payload, row_key)
+                if rows:
+                    return rows
+            except Exception as exc:
+                errors.append(f"{path}: {type(exc).__name__}")
+                LOG.warning("SX catalogue endpoint unavailable: %s (%s)", path, type(exc).__name__)
+        if errors:
+            LOG.info("SX endpoint fallbacks exhausted: %s", "; ".join(errors))
+        return []
+
+    leagues = first_working(
+        ["/leagues", "/leagues/active"], {"sportId": cricket_id})
     league_ids = sorted({str(x.get("leagueId")) for x in leagues
                          if isinstance(x, dict) and x.get("leagueId") is not None})
     candidates, seen_hashes = [], set()
     diagnostics = []
     for league_id in league_ids:
-        fixture_payload = get_json("/fixtures", {"leagueId": league_id})
-        fixtures = _rows(fixture_payload)
-        if not fixtures:
-            # Documented active-fixture endpoint uses the singular path.
-            fixtures = _rows(get_json("/fixture/active", {"leagueId": league_id}))
+        # SX API deployments differ: the documented live route is singular.
+        fixtures = first_working(
+            ["/fixture/active", "/fixtures"], {"leagueId": league_id})
         for fixture in fixtures:
             if not isinstance(fixture, dict):
                 continue
@@ -119,12 +129,12 @@ def discover_market(selection):
                 diagnostics.append({"leagueId": league_id, "teams": names, "event": event_hash})
             if not event_hash or {norm(names[0]), norm(names[1])} != expected:
                 continue
-            # Official guide uses eventHash; API reference names the filter eventId.
-            market_payload = get_json("/markets/active", {"eventHash": event_hash, "pageSize": "100"})
-            markets = _rows(market_payload, "markets")
+            # API reference uses eventId; older guide examples use eventHash.
+            markets = first_working(
+                ["/markets/active"], {"eventId": event_hash, "pageSize": "100"}, "markets")
             if not markets:
-                market_payload = get_json("/markets/active", {"eventId": event_hash, "pageSize": "100"})
-                markets = _rows(market_payload, "markets")
+                markets = first_working(
+                    ["/markets/active"], {"eventHash": event_hash, "pageSize": "100"}, "markets")
             for market in markets:
                 if not isinstance(market, dict):
                     continue
