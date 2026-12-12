@@ -88,14 +88,21 @@ def discover_market(selection):
         except Exception as exc:
             LOG.warning("SX fixture search failed for %s (%s)", query, type(exc).__name__)
             continue
-        for fixture in _rows(payload):
+        search_rows = _rows(payload)
+        sample = []
+        for fixture in search_rows[:8]:
             if not isinstance(fixture, dict):
+                sample.append({"rowType": type(fixture).__name__})
                 continue
             one = str(fixture.get("teamOneName") or fixture.get("outcomeOneName") or "")
             two = str(fixture.get("teamTwoName") or fixture.get("outcomeTwoName") or "")
             event_id = str(fixture.get("sportXeventId") or fixture.get("eventId") or fixture.get("eventHash") or "")
+            sample.append({"keys": list(fixture.keys())[:30], "teamOne": one,
+                           "teamTwo": two, "eventId": event_id})
             if event_id and {norm(one), norm(two)} == expected:
                 fixtures_by_event[event_id] = fixture
+        LOG.info("SX search diagnostic query=%s rows=%d sample=%s",
+                 query, len(search_rows), json.dumps(sample, default=str)[:5000])
 
     candidates, seen_hashes = [], set()
     for event_id, fixture in fixtures_by_event.items():
