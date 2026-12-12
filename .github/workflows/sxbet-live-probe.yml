@@ -38,7 +38,7 @@ jobs:
               candidates = []
               type_counts = {}
               for page in range(20):
-                  params = {"sportIds":sport_id,"liveOnly":"true","pageSize":100}
+                  params = {"sportIds":sport_id,"liveOnly":"false","pageSize":100}
                   if cursor:
                       params["paginationKey"] = cursor
                   payload = get("/markets/active",params)
@@ -64,14 +64,14 @@ jobs:
                   if not cursor:
                       break
                   time.sleep(0.1)
-              print("LIVE_SCAN",label,"markets",scanned,"hasVolume",has_volume,"types",json.dumps(type_counts))
-              print("LIVE_MONEYLINE_CANDIDATES",label,len(candidates))
+              print("ACTIVE_SCAN",label,"markets",scanned,"hasVolume",has_volume,"types",json.dumps(type_counts))
+              print("ACTIVE_MONEYLINE_CANDIDATES",label,len(candidates))
               if not candidates:
                   for m in rows[:5]:
-                      print("LIVE_MARKET_SAMPLE",label,json.dumps({k:m.get(k) for k in ("type","status","outcomeOneName","outcomeTwoName","teamOneName","teamTwoName","marketHash","hasVolume")},ensure_ascii=False))
+                      print("ACTIVE_MARKET_SAMPLE",label,json.dumps({k:m.get(k) for k in ("type","status","outcomeOneName","outcomeTwoName","teamOneName","teamTwoName","marketHash","hasVolume")},ensure_ascii=False))
               for m in candidates[:10]:
                   meta = {k:m.get(k) for k in ("marketHash","type","status","outcomeOneName","outcomeTwoName","teamOneName","teamTwoName","leagueLabel","gameTime","liveEnabled","hasVolume")}
-                  print("CANDIDATE",label,json.dumps(meta,ensure_ascii=False))
+                  print("ACTIVE_CANDIDATE",label,json.dumps(meta,ensure_ascii=False))
                   trade_payload = get("/trades-v3/public",{"marketHash":m["marketHash"],"perPage":100})
                   trades = ((trade_payload or {}).get("data") or {}).get("trades") or []
                   seen = set()
@@ -87,8 +87,8 @@ jobs:
                           sums[t["isBettingOutcomeOne"]] += int(t["totalStake"])
                       except (KeyError,TypeError,ValueError):
                           continue
-                  print("TRADE_VERIFICATION",label,"rows",len(seen),"outcome_one_usdc",sums[True]/1_000_000,"outcome_two_usdc",sums[False]/1_000_000,"total_usdc",(sums[True]+sums[False])/1_000_000)
+                  print("ACTIVE_TRADE_VERIFICATION",label,"rows",len(seen),"outcome_one_usdc",sums[True]/1_000_000,"outcome_two_usdc",sums[False]/1_000_000,"total_usdc",(sums[True]+sums[False])/1_000_000)
                   if seen:
-                      print("VERIFIED_LIVE_MONEYLINE",label,m["marketHash"])
+                      print("VERIFIED_ACTIVE_MONEYLINE",label,m["marketHash"])
                       break
           PY
