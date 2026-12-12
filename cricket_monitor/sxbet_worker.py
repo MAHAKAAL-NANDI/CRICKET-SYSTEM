@@ -223,31 +223,44 @@ def discover_market(selection):
                 candidates.append(normalized)
                 seen_hashes.add(market_hash)
 
-    # The active-leagues index is cached and can omit a sport even while
-    # an in-play market exists. Fall back to the live active-market catalogue,
-    # paginating it and filtering locally by the resolved Cricket sport ID.
-    if not candidates:
-        pagination_key = None
-        scanned = 0
-        for page in range(100):
-            # Scan the complete active feed and filter by sport locally. The
-            # sportIds filter has returned empty results despite listed fixtures.
-            # Omitting liveOnly includes pre-match and in-play active markets.
-            params = {"pageSize": "100"}
-            if pagination_key:
-                params["paginationKey"] = pagination_key
-            try:
-                payload = get_json("/markets/active", params)
-            except Exception as exc:
-                LOG.warning("SX direct live-market fallback failed page=%d (%s)",
-                            page + 1, type(exc).__name__)
-                break
+    LOG.info("SX league→fixture→market discovery fixture=%s v %s leagues=%d exactWinnerMarkets=%d",
+             selection["team_a"], selection["team_b"], len(leagues), len(candidates))
+    if len(candidates) != 1:
+        if len(candidates) > 1:
+            LOG.error("Ambiguous exact winner markets; suppressing volume for %s v %s",
+                      selection["team_a"], selection["team_b"])
+        return None
+    return candidates[0]
+
+
+def discover_active_market(selection):
+    """Scan each Cricket league's active market feed, including pre-match markets."""
+    expected = {norm(selection["team_a"]), norm(selection["team_b"])}
+    sport_id = cricket_sport_id()
+    leagues = _rows(get_json("/leagues/active", {"sportId": sport_id}))
+    if not leagues:
+        leagues = _rows(get_json("/leagues", {"sportId": sport_id}))
+    candidates, seen_hashes = [], set()
+    scanned = 0
+    for league in leagues:
+        if not isinstance(league, dict):
+            continue
+        league_id = league.get("leagueId") or league.get("id")
+        if league_id is None:
+            continue
+        cursor = None
+        for page in range(20):
+            params = {"leagueId": str(league_id), "pageSize": "100"}
+            if cursor:
+                params["paginationKey"] = cursor
+            payload = get_json("/markets/active", params)
             markets = _rows(payload, "markets")
             scanned += len(markets)
             for market in markets:
                 if not isinstance(market, dict):
                     continue
-                if str(market.get("sportId", "")) != str(sport_id):
+                market_sport = market.get("sportId")
+                if market_sport is not None and str(market_sport) != str(sport_id):
                     continue
                 labels = _market_outcome_names(market)
                 if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
@@ -262,68 +275,17 @@ def discover_market(selection):
                     continue
                 normalized = dict(market)
                 normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
+                normalized.setdefault("leagueLabel", league.get("label") or league.get("name"))
                 candidates.append(normalized)
                 seen_hashes.add(market_hash)
             data = payload.get("data") if isinstance(payload, dict) else None
-            pagination_key = data.get("nextKey") if isinstance(data, dict) else None
-            if not pagination_key:
+            cursor = data.get("nextKey") if isinstance(data, dict) else None
+            if not cursor:
                 break
-        LOG.info("SX direct live-market fallback: sportId=%s scanned=%d exactWinnerMarkets=%d",
-                 sport_id, scanned, len(candidates))
-
-    LOG.info("SX league→fixture→market discovery fixture=%s v %s leagues=%d exactWinnerMarkets=%d",
-             selection["team_a"], selection["team_b"], len(leagues), len(candidates))
-    if len(candidates) != 1:
-        if len(candidates) > 1:
-            LOG.error("Ambiguous exact winner markets; suppressing volume for %s v %s",
-                      selection["team_a"], selection["team_b"])
-        return None
-    return candidates[0]
-
-
-def discover_active_market(selection):
-    """Fast exact-match scan of all active Cricket markets, including pre-match."""
-    expected = {norm(selection["team_a"]), norm(selection["team_b"])}
-    sport_id = cricket_sport_id()
-    candidates, seen_hashes = [], set()
-    pagination_key = None
-    scanned = 0
-    for page in range(100):
-        params = {"pageSize": "100"}
-        if pagination_key:
-            params["paginationKey"] = pagination_key
-        payload = get_json("/markets/active", params)
-        markets = _rows(payload, "markets")
-        scanned += len(markets)
-        for market in markets:
-            if not isinstance(market, dict):
-                continue
-            market_sport = market.get("sportId")
-            if market_sport is not None and str(market_sport) != str(sport_id):
-                continue
-            labels = _market_outcome_names(market)
-            if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
-                continue
-            if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
-                continue
-            market_hash = str(market.get("marketHash") or "").lower()
-            if not market_hash or market_hash in seen_hashes:
-                continue
-            market_type = str(market.get("type") or "").casefold()
-            if market_type in {"201", "spread", "total", "over_under", "handicap"}:
-                continue
-            normalized = dict(market)
-            normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
-            candidates.append(normalized)
-            seen_hashes.add(market_hash)
-        data = payload.get("data") if isinstance(payload, dict) else None
-        pagination_key = data.get("nextKey") if isinstance(data, dict) else None
-        if not pagination_key:
-            break
-    LOG.info("SX minute market scan: sportId=%s scanned=%d exactWinnerMarkets=%d fixture=%s v %s",
-             sport_id, scanned, len(candidates), selection["team_a"], selection["team_b"])
+    LOG.info("SX minute market scan: sportId=%s leagues=%d scanned=%d exactWinnerMarkets=%d fixture=%s v %s",
+             sport_id, len(leagues), scanned, len(candidates),
+             selection["team_a"], selection["team_b"])
     return candidates[0] if len(candidates) == 1 else None
-
 
 class Telegram:
     def __init__(self):
