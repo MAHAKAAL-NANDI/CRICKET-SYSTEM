@@ -34,7 +34,7 @@ def test_discovery_falls_back_to_full_league_catalogue_and_includes_prematch(mon
         if path == "/markets/active":
             if "leagueId" in params:
                 return {"status": "success", "data": {"markets": []}}
-            assert params.get("sportIds") == "15"
+            assert params == {"pageSize": "100"}
             assert "liveOnly" not in params
             return {"status": "success", "data": {"markets": [market()]}}
         raise AssertionError((path, params))
@@ -54,7 +54,7 @@ def test_active_market_scan_finds_exact_selected_fixture(monkeypatch):
         if path == "/sports":
             return {"status": "success", "data": [{"sportId": 15, "label": "Cricket"}]}
         if path == "/markets/active":
-            assert params == {"sportIds": "15", "pageSize": "100"}
+            assert params == {"pageSize": "100"}
             return {"status": "success", "data": {"markets": [
                 market(outcome_two="Bangladesh A", suffix="b"),
                 market(),
