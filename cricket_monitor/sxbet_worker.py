@@ -212,6 +212,51 @@ def discover_market(selection):
                 candidates.append(normalized)
                 seen_hashes.add(market_hash)
 
+    # The active-leagues index is cached and can omit a sport even while
+    # an in-play market exists. Fall back to the live active-market catalogue,
+    # paginating it and filtering locally by the resolved Cricket sport ID.
+    if not candidates:
+        pagination_key = None
+        scanned = 0
+        for page in range(100):
+            params = {"liveOnly": "true", "pageSize": "100"}
+            if pagination_key:
+                params["paginationKey"] = pagination_key
+            try:
+                payload = get_json("/markets/active", params)
+            except Exception as exc:
+                LOG.warning("SX direct live-market fallback failed page=%d (%s)",
+                            page + 1, type(exc).__name__)
+                break
+            markets = _rows(payload, "markets")
+            scanned += len(markets)
+            for market in markets:
+                if not isinstance(market, dict):
+                    continue
+                if str(market.get("sportId", "")) != str(sport_id):
+                    continue
+                labels = _market_outcome_names(market)
+                if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
+                    continue
+                if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
+                    continue
+                market_hash = str(market.get("marketHash") or "").lower()
+                if not market_hash or market_hash in seen_hashes:
+                    continue
+                market_type = str(market.get("type") or "").casefold()
+                if market_type in {"201", "spread", "total", "over_under", "handicap"}:
+                    continue
+                normalized = dict(market)
+                normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
+                candidates.append(normalized)
+                seen_hashes.add(market_hash)
+            data = payload.get("data") if isinstance(payload, dict) else None
+            pagination_key = data.get("nextKey") if isinstance(data, dict) else None
+            if not pagination_key:
+                break
+        LOG.info("SX direct live-market fallback: sportId=%s scanned=%d exactWinnerMarkets=%d",
+                 sport_id, scanned, len(candidates))
+
     LOG.info("SX league→fixture→market discovery fixture=%s v %s leagues=%d exactWinnerMarkets=%d",
              selection["team_a"], selection["team_b"], len(leagues), len(candidates))
     if len(candidates) != 1:
