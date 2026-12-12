@@ -19,17 +19,17 @@ USDC_SCALE = Decimal("1000000")
 COINBASE_RATES_URL = "https://api.coinbase.com/v2/exchange-rates?currency=USDC"
 
 
-def fetch_usdc_eur_rate(timeout: float = 10.0) -> Decimal:
-    """Fetch current public Coinbase USDC-to-EUR rate; fail closed."""
+def fetch_usdc_gbp_rate(timeout: float = 10.0) -> Decimal:
+    """Fetch current public Coinbase USDC-to-GBP rate; fail closed."""
     request = urllib.request.Request(COINBASE_RATES_URL, headers={"Accept": "application/json", "User-Agent": "market-volume-monitor/1.0"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        rate = Decimal(str(payload["data"]["rates"]["EUR"]))
+        rate = Decimal(str(payload["data"]["rates"]["GBP"]))
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        raise SXBetError(f"Unable to obtain live USDC/EUR conversion rate: {exc}") from exc
+        raise SXBetError(f"Unable to obtain live USDC/GBP conversion rate: {exc}") from exc
     if not rate.is_finite() or rate <= 0:
-        raise SXBetError("Coinbase returned an invalid USDC/EUR conversion rate.")
+        raise SXBetError("Coinbase returned an invalid USDC/GBP conversion rate.")
     return rate
 
 
