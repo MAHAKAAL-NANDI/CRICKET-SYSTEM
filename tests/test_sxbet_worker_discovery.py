@@ -108,3 +108,38 @@ def test_minute_market_scan_rejects_non_exact_outcomes(monkeypatch):
     assert sxbet_worker.discover_active_market(
         {"team_a": "South Africa", "team_b": "Bangladesh"}
     ) is None
+
+def test_fixture_names_reads_sx_participant_fields():
+    row = {"participantOneName": "Brisbane Heat", "participantTwoName": "Sydney Sixers"}
+    assert sxbet_worker._fixture_names(row) == ("Brisbane Heat", "Sydney Sixers")
+
+
+def test_discovery_uses_exact_fixture_event_id(monkeypatch):
+    calls = []
+
+    def fake_get_json(path, params):
+        calls.append((path, params))
+        if path == "/sports":
+            return {"status": "success", "data": [{"sportId": 15, "label": "Cricket"}]}
+        if path == "/leagues/active":
+            return {"status": "success", "data": [{"leagueId": 1199, "label": "Big Bash League"}]}
+        if path == "/fixture/active":
+            return {"status": "success", "data": [{
+                "participantOneName": "Brisbane Heat",
+                "participantTwoName": "Sydney Sixers",
+                "eventId": "L21012134",
+            }]}
+        if path == "/markets/active":
+            assert params == {"eventId": "L21012134", "pageSize": "100"}
+            return {"status": "success", "data": {"markets": [{
+                **market(outcome_one="Brisbane Heat", outcome_two="Sydney Sixers"),
+                "sportXeventId": "L21012134",
+            }]}}
+        raise AssertionError((path, params))
+
+    monkeypatch.setattr(sxbet_worker, "get_json", fake_get_json)
+    result = sxbet_worker.discover_market(
+        {"team_a": "Brisbane Heat", "team_b": "Sydney Sixers"}
+    )
+    assert result["marketHash"] == HASH
+    assert ("/markets/active", {"eventId": "L21012134", "pageSize": "100"}) in calls
