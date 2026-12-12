@@ -95,119 +95,125 @@ def cricket_sport_id():
     return sport_id
 
 
+def _fixture_names(row):
+    """Extract participant names from documented fixture fields and nested labels."""
+    if not isinstance(row, dict):
+        return "", ""
+    one = row.get("teamOneName") or row.get("outcomeOneName") or row.get("team1Name")
+    two = row.get("teamTwoName") or row.get("outcomeTwoName") or row.get("team2Name")
+    if not one or not two:
+        outcomes = row.get("outcomes")
+        if isinstance(outcomes, list) and len(outcomes) == 2:
+            one = one or (outcomes[0].get("label") if isinstance(outcomes[0], dict) else outcomes[0])
+            two = two or (outcomes[1].get("label") if isinstance(outcomes[1], dict) else outcomes[1])
+    return str(one or "").strip(), str(two or "").strip()
+
+
+def _event_id(row):
+    if not isinstance(row, dict):
+        return ""
+    for key in ("sportXeventId", "eventId", "eventHash", "fixtureId", "id"):
+        value = row.get(key)
+        if value:
+            return str(value)
+    return ""
+
+
+def _market_outcome_names(market):
+    if not isinstance(market, dict):
+        return []
+    outcomes = market.get("outcomes")
+    if isinstance(outcomes, list):
+        labels = []
+        for outcome in outcomes:
+            if isinstance(outcome, dict):
+                labels.append(str(outcome.get("label") or outcome.get("name") or outcome.get("outcomeName") or ""))
+            else:
+                labels.append(str(outcome or ""))
+        if len(labels) == 2 and all(labels):
+            return labels
+    one = market.get("outcomeOneName") or market.get("teamOneName")
+    two = market.get("outcomeTwoName") or market.get("teamTwoName")
+    return [str(one or ""), str(two or "")] if one and two else []
+
+
 def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
-
-    # The official search endpoint returns active fixtures with teamOneName,
-    # teamTwoName and sportXeventId. Use it directly rather than guessing the
-    # fixture schema from league catalogue responses.
-    fixtures_by_event = {}
-    for query in (selection["team_a"], selection["team_b"]):
-        try:
-            payload = get_json("/search", {"query": query})
-        except Exception as exc:
-            LOG.warning("SX fixture search failed for %s (%s)", query, type(exc).__name__)
-            continue
-        search_rows = _rows(payload)
-        sample = []
-        for fixture in search_rows[:8]:
-            if not isinstance(fixture, dict):
-                sample.append({"rowType": type(fixture).__name__})
-                continue
-            one = str(fixture.get("teamOneName") or fixture.get("outcomeOneName") or "")
-            two = str(fixture.get("teamTwoName") or fixture.get("outcomeTwoName") or "")
-            event_id = str(fixture.get("sportXeventId") or fixture.get("eventId") or fixture.get("eventHash") or "")
-            sample.append({"keys": list(fixture.keys())[:30], "teamOne": one,
-                           "teamTwo": two, "eventId": event_id})
-            if event_id and {norm(one), norm(two)} == expected:
-                fixtures_by_event[event_id] = fixture
-        LOG.info("SX search diagnostic query=%s rows=%d sample=%s",
-                 query, len(search_rows), json.dumps(sample, default=str)[:5000])
-
+    sport_id = cricket_sport_id()
     candidates, seen_hashes = [], set()
+    leagues_payload = get_json("/leagues/active", {"sportId": sport_id})
+    leagues = _rows(leagues_payload)
+    LOG.info("SX active cricket leagues: sportId=%s count=%d", sport_id, len(leagues))
 
-    # Fallback: SX's active-market catalogue can expose an in-play moneyline
-    # even when the fixture search index omits the event. Scan only cricket
-    # LIVE markets, paginate safely, and still require an exact two-outcome
-    # team-name match before accepting any market.
-    if not fixtures_by_event:
-        sport_id = cricket_sport_id()
-        pagination_key = ""
-        for page in range(10):
-            params = {"sportIds": sport_id, "liveOnly": "true", "pageSize": "100"}
-            if pagination_key:
-                params["paginationKey"] = pagination_key
+    for league in leagues:
+        if not isinstance(league, dict):
+            continue
+        league_id = league.get("leagueId") or league.get("id")
+        if league_id is None:
+            continue
+        league_id = str(league_id)
+        try:
+            fixture_payload = get_json("/fixture/active", {"leagueId": league_id})
+        except Exception as exc:
+            LOG.warning("SX active fixture lookup failed leagueId=%s (%s)",
+                        league_id, type(exc).__name__)
+            continue
+        fixtures = _rows(fixture_payload)
+        LOG.info("SX active fixtures leagueId=%s label=%s rows=%d",
+                 league_id, str(league.get("label") or league.get("name") or ""), len(fixtures))
+
+        matching_events = []
+        for fixture in fixtures:
+            if not isinstance(fixture, dict):
+                continue
+            one, two = _fixture_names(fixture)
+            event_id = _event_id(fixture)
+            if event_id and {norm(one), norm(two)} == expected:
+                matching_events.append((event_id, fixture))
+        # Some fixture catalogue versions omit participant fields. In that
+        # case still inspect markets for this league and validate their exact
+        # binary outcome names before accepting anything.
+        market_payloads = []
+        for event_id, fixture in matching_events:
             try:
-                payload = get_json("/markets/active", params)
+                market_payloads.append((fixture, get_json("/markets/active",
+                    {"eventId": event_id, "pageSize": "100"})))
             except Exception as exc:
-                LOG.warning("SX live cricket market scan failed page=%d (%s)",
-                            page + 1, type(exc).__name__)
-                break
-            rows = _rows(payload, "markets")
-            for market in rows:
+                LOG.warning("SX event market lookup failed eventId=%s (%s)",
+                            event_id, type(exc).__name__)
+        if not matching_events:
+            try:
+                market_payloads.append((league, get_json("/markets/active",
+                    {"leagueId": league_id, "pageSize": "100"})))
+            except Exception as exc:
+                LOG.warning("SX league market lookup failed leagueId=%s (%s)",
+                            league_id, type(exc).__name__)
+
+        for parent, payload in market_payloads:
+            for market in _rows(payload, "markets"):
                 if not isinstance(market, dict):
                     continue
-                outcomes = market.get("outcomes")
-                if not isinstance(outcomes, list) or len(outcomes) != 2:
-                    continue
-                labels = [str(x.get("label") or "") for x in outcomes if isinstance(x, dict)]
+                labels = _market_outcome_names(market)
                 if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
                     continue
-                if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
+                status = str(market.get("status") or "").upper()
+                if status not in {"LIVE", "ACTIVE"}:
+                    continue
+                market_hash = str(market.get("marketHash") or "").lower()
+                if not market_hash or market_hash in seen_hashes:
                     continue
                 market_type = str(market.get("type") or "").casefold()
                 if market_type in {"201", "spread", "total", "over_under", "handicap"}:
                     continue
-                market_hash = str(market.get("marketHash") or "").lower()
-                if market_hash and market_hash not in seen_hashes:
-                    normalized = dict(market)
-                    normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
-                    candidates.append(normalized)
-                    seen_hashes.add(market_hash)
-            data = payload.get("data") if isinstance(payload, dict) else {}
-            pagination_key = str((data.get("nextKey") if isinstance(data, dict) else "") or
-                                 payload.get("nextKey") or "")
-            LOG.info("SX live cricket market scan page=%d rows=%d exactWinnerMarkets=%d hasNext=%s",
-                     page + 1, len(rows), len(candidates), bool(pagination_key))
-            if not pagination_key:
-                break
-
-    for event_id, fixture in fixtures_by_event.items():
-        try:
-            payload = get_json("/markets/active", {"eventId": event_id, "pageSize": "100"})
-        except Exception as exc:
-            LOG.warning("SX market lookup failed for event %s (%s)", event_id, type(exc).__name__)
-            continue
-        for market in _rows(payload, "markets"):
-            if not isinstance(market, dict):
-                continue
-            status = str(market.get("status") or "").upper()
-            outcomes = market.get("outcomes")
-            if isinstance(outcomes, list):
-                labels = [str(x.get("label") or x.get("name") or "") for x in outcomes if isinstance(x, dict)]
-            else:
-                labels = [
-                    str(market.get("outcomeOneName") or market.get("teamOneName") or ""),
-                    str(market.get("outcomeTwoName") or market.get("teamTwoName") or ""),
-                ]
-            if len(labels) < 2 or {norm(labels[0]), norm(labels[1])} != expected:
-                continue
-            if status not in {"ACTIVE", "LIVE"}:
-                continue
-            market_type = str(market.get("type") or "").casefold()
-            if market_type in {"201", "spread", "total", "over_under", "handicap"}:
-                continue
-            market_hash = str(market.get("marketHash") or "").lower()
-            if market_hash and market_hash not in seen_hashes:
                 normalized = dict(market)
-                normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels[:2]
-                normalized.setdefault("leagueLabel", fixture.get("leagueLabel") or fixture.get("leagueName"))
+                normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
+                normalized.setdefault("leagueLabel",
+                    parent.get("leagueLabel") or parent.get("label") or parent.get("leagueName"))
                 candidates.append(normalized)
                 seen_hashes.add(market_hash)
 
-    LOG.info("SX direct fixture search fixture=%s v %s exactFixtures=%d exactWinnerMarkets=%d events=%s",
-             selection["team_a"], selection["team_b"], len(fixtures_by_event),
-             len(candidates), json.dumps(list(fixtures_by_event.keys())))
+    LOG.info("SX league→fixture→market discovery fixture=%s v %s leagues=%d exactWinnerMarkets=%d",
+             selection["team_a"], selection["team_b"], len(leagues), len(candidates))
     if len(candidates) != 1:
         if len(candidates) > 1:
             LOG.error("Ambiguous exact winner markets; suppressing volume for %s v %s",
