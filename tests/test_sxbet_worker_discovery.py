@@ -1,5 +1,3 @@
-import pytest
-
 from cricket_monitor import sxbet_worker
 
 HASH = "0x" + "a" * 64
@@ -18,7 +16,11 @@ def market(status="ACTIVE", outcome_one="South Africa", outcome_two="Bangladesh"
     }
 
 
-def test_discovery_falls_back_to_full_league_catalogue_and_includes_prematch(monkeypatch):
+def catalogue():
+    return {"status": "success", "data": [{"leagueId": 1192, "label": "International Cricket"}]}
+
+
+def test_discovery_falls_back_to_full_league_catalogue_and_finds_market(monkeypatch):
     calls = []
 
     def fake_get_json(path, params):
@@ -28,14 +30,11 @@ def test_discovery_falls_back_to_full_league_catalogue_and_includes_prematch(mon
         if path == "/leagues/active":
             return {"status": "success", "data": []}
         if path == "/leagues":
-            return {"status": "success", "data": [{"leagueId": 1192, "label": "International Cricket"}]}
+            return catalogue()
         if path == "/fixture/active":
             return {"status": "success", "data": []}
         if path == "/markets/active":
-            if "leagueId" in params:
-                return {"status": "success", "data": {"markets": []}}
-            assert params == {"pageSize": "100"}
-            assert "liveOnly" not in params
+            assert params["leagueId"] == "1192"
             return {"status": "success", "data": {"markets": [market()]}}
         raise AssertionError((path, params))
 
@@ -46,15 +45,19 @@ def test_discovery_falls_back_to_full_league_catalogue_and_includes_prematch(mon
     assert ("/leagues", {"sportId": "15"}) in calls
 
 
-def test_active_market_scan_finds_exact_selected_fixture(monkeypatch):
+def test_minute_market_scan_finds_exact_fixture_in_league_feed(monkeypatch):
     calls = []
 
     def fake_get_json(path, params):
         calls.append((path, params))
         if path == "/sports":
             return {"status": "success", "data": [{"sportId": 15, "label": "Cricket"}]}
+        if path == "/leagues/active":
+            return {"status": "success", "data": []}
+        if path == "/leagues":
+            return catalogue()
         if path == "/markets/active":
-            assert params == {"pageSize": "100"}
+            assert params == {"leagueId": "1192", "pageSize": "100"}
             return {"status": "success", "data": {"markets": [
                 market(outcome_two="Bangladesh A", suffix="b"),
                 market(),
@@ -66,19 +69,22 @@ def test_active_market_scan_finds_exact_selected_fixture(monkeypatch):
         {"team_a": "South Africa", "team_b": "Bangladesh"}
     )
     assert result["marketHash"] == HASH
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
-def test_active_market_scan_rejects_ambiguous_or_closed_markets(monkeypatch):
+def test_minute_market_scan_rejects_ambiguous_or_closed_markets(monkeypatch):
     def fake_get_json(path, params):
         if path == "/sports":
             return {"status": "success", "data": [{"sportId": 15, "label": "Cricket"}]}
-        rows = [
+        if path == "/leagues/active":
+            return {"status": "success", "data": []}
+        if path == "/leagues":
+            return catalogue()
+        return {"status": "success", "data": {"markets": [
             market(status="SETTLED"),
             market(suffix="b"),
             market(suffix="c"),
-        ]
-        return {"status": "success", "data": {"markets": rows}}
+        ]}}
 
     monkeypatch.setattr(sxbet_worker, "get_json", fake_get_json)
     assert sxbet_worker.discover_active_market(
@@ -86,21 +92,19 @@ def test_active_market_scan_rejects_ambiguous_or_closed_markets(monkeypatch):
     ) is None
 
 
-def test_discovery_rejects_non_exact_and_ambiguous_markets(monkeypatch):
+def test_minute_market_scan_rejects_non_exact_outcomes(monkeypatch):
     def fake_get_json(path, params):
         if path == "/sports":
             return {"status": "success", "data": [{"sportId": 15, "label": "Cricket"}]}
         if path == "/leagues/active":
             return {"status": "success", "data": []}
         if path == "/leagues":
-            return {"status": "success", "data": []}
+            return catalogue()
         return {"status": "success", "data": {"markets": [
             market(outcome_two="Bangladesh A"),
-            market(),
-            market(suffix="b"),
         ]}}
 
     monkeypatch.setattr(sxbet_worker, "get_json", fake_get_json)
-    assert sxbet_worker.discover_market(
+    assert sxbet_worker.discover_active_market(
         {"team_a": "South Africa", "team_b": "Bangladesh"}
     ) is None
