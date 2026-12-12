@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .sxbet_public_volume import fetch_market_volume, fetch_usdc_eur_rate, SXBetError
+from .sxbet_public_volume import fetch_market_volume, fetch_usdc_gbp_rate, SXBetError
 
 LOG = logging.getLogger("sxbet-cricket-worker")
 BASE = "https://api.sx.bet"
@@ -337,19 +337,19 @@ def report_text(selection, market, volume):
     amount_a = float(volume.outcome_one_usdc if one_is_a else volume.outcome_two_usdc)
     amount_b = float(volume.outcome_two_usdc if one_is_a else volume.outcome_one_usdc)
     total = amount_a + amount_b
-    eur_rate = fetch_usdc_eur_rate()
-    amount_a = round(amount_a * float(eur_rate), 2)
-    amount_b = round(amount_b * float(eur_rate), 2)
-    total = round(total * float(eur_rate), 2)
+    gbp_rate = fetch_usdc_gbp_rate()
+    amount_a = round(amount_a * float(gbp_rate), 2)
+    amount_b = round(amount_b * float(gbp_rate), 2)
+    total = round(total * float(gbp_rate), 2)
     stamp = datetime.now(timezone.utc).astimezone(IST).strftime("%d %b %Y, %I:%M:%S %p IST")
     tournament = html.escape(str(market.get("leagueLabel") or "Not provided"))
     return (
         f"Tournament: {tournament}\n"
-        f"TOTAL MARKET VOLUME: €{total:,.2f}\n\n"
-        f"{html.escape(selection['team_a'])}\n€{amount_a:,.2f}\n\n"
-        f"{html.escape(selection['team_b'])}\n€{amount_b:,.2f}\n\n"
+        f"TOTAL MARKET VOLUME: £{total:,.2f}\n\n"
+        f"{html.escape(selection['team_a'])}\n£{amount_a:,.2f}\n\n"
+        f"{html.escape(selection['team_b'])}\n£{amount_b:,.2f}\n\n"
         f"Trades counted: {volume.trade_count}\nLast update: {stamp}\n"
-        "Source: SX Bet public trade tape (converted to EUR at live Coinbase rate)"
+        "Source: SX Bet public trade tape (converted to GBP at live Coinbase rate)"
     ), amount_a, amount_b
 
 
@@ -417,7 +417,7 @@ class Worker:
             last_a=excluded.last_a,last_b=excluded.last_b""",
             (fixture, market_hash, message_id, now, amount_a, amount_b))
         self.db.commit()
-        LOG.info("Telegram volume sent/edited: %s A=%.2f B=%.2f total=%.2f EUR",
+        LOG.info("Telegram volume sent/edited: %s A=%.2f B=%.2f total=%.2f GBP",
                  fixture, amount_a, amount_b, amount_a + amount_b)
 
     async def run(self):
@@ -447,7 +447,7 @@ async def main():
     selections = load_selections()
     LOG.info("SX cricket worker started: fixtures=%d sample=%ss report_edit=%ss market_scan=%ss catalogue_refresh=%ss",
              len(selections), SAMPLE_SECONDS, REPORT_SECONDS, MARKET_SCAN_SECONDS, DISCOVERY_SECONDS)
-    LOG.info("Native USDC stake converted to EUR using live Coinbase rate; not Betfair BACK/LAY matched volume.")
+    LOG.info("Native USDC stake converted to GBP using live Coinbase rate; not Betfair BACK/LAY matched volume.")
     await Worker(selections, init_db(), Telegram()).run()
 
 
