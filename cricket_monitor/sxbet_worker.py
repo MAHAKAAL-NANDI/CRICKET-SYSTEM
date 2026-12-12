@@ -63,7 +63,7 @@ def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
     cursor, candidates = "", []
     for _ in range(20):
-        params = {"sportIds": "15", "liveOnly": "false", "pageSize": "100"}
+        params = {"sportIds": "15", "liveOnly": "true", "pageSize": "100"}
         if cursor:
             params["paginationKey"] = cursor
         payload = get_json("/markets/active", params)
@@ -73,7 +73,7 @@ def discover_market(selection):
         for market in data["markets"]:
             if not isinstance(market, dict) or market.get("status") not in {"ACTIVE", "LIVE"}:
                 continue
-            if market.get("hasVolume") is not True or not market.get("marketHash"):
+            if not market.get("marketHash"):
                 continue
             teams = {norm(market.get("teamOneName")), norm(market.get("teamTwoName"))}
             outcomes = {norm(market.get("outcomeOneName")), norm(market.get("outcomeTwoName"))}
