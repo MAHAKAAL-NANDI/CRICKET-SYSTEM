@@ -75,6 +75,26 @@ def _rows(payload, key=None):
     return []
 
 
+def cricket_sport_id():
+    """Resolve the live cricket sport ID from SX's own catalogue; never hardcode it."""
+    payload = get_json("/sports", {})
+    rows = _rows(payload)
+    matches = []
+    for sport in rows:
+        if not isinstance(sport, dict):
+            continue
+        label = norm(sport.get("label") or sport.get("name"))
+        if label in {"cricket", "international cricket"} or label.startswith("cricket "):
+            value = sport.get("sportId") or sport.get("id")
+            if value is not None:
+                matches.append((str(value), str(sport.get("label") or sport.get("name") or "")))
+    if len(matches) != 1:
+        raise SXBetError("Could not resolve one exact Cricket sport ID from SX /sports catalogue.")
+    sport_id, label = matches[0]
+    LOG.info("SX cricket sport resolved from /sports: label=%s sportId=%s", label, sport_id)
+    return sport_id
+
+
 def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
 
@@ -111,9 +131,10 @@ def discover_market(selection):
     # LIVE markets, paginate safely, and still require an exact two-outcome
     # team-name match before accepting any market.
     if not fixtures_by_event:
+        sport_id = cricket_sport_id()
         pagination_key = ""
         for page in range(10):
-            params = {"sportIds": "15", "liveOnly": "true", "pageSize": "100"}
+            params = {"sportIds": sport_id, "liveOnly": "true", "pageSize": "100"}
             if pagination_key:
                 params["paginationKey"] = pagination_key
             try:
