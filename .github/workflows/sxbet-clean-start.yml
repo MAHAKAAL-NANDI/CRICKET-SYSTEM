@@ -6,6 +6,7 @@ on:
       - "cricket_monitor/sxbet_public_volume.py"
       - "cricket_monitor/sxbet_worker.py"
       - "tests/test_sxbet_public_volume.py"
+      - "tests/test_sxbet_worker_discovery.py"
       - ".github/workflows/sxbet-clean-start.yml"
       - "Dockerfile"
   pull_request:
@@ -13,6 +14,7 @@ on:
       - "cricket_monitor/sxbet_public_volume.py"
       - "cricket_monitor/sxbet_worker.py"
       - "tests/test_sxbet_public_volume.py"
+      - "tests/test_sxbet_worker_discovery.py"
       - "Dockerfile"
   workflow_dispatch:
 jobs:
@@ -28,9 +30,9 @@ jobs:
         run: python -m py_compile cricket_monitor/sxbet_public_volume.py cricket_monitor/sxbet_worker.py
       - name: Install pytest
         run: python -m pip install pytest
-      - name: Run public volume adapter tests
+      - name: Run SX public volume and cricket discovery tests
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pytest -q tests/test_sxbet_public_volume.py
+        run: python -m pytest -q tests/test_sxbet_public_volume.py tests/test_sxbet_worker_discovery.py
       - name: Confirm Docker entrypoint
         run: grep -F 'cricket_monitor.sxbet_worker' Dockerfile
