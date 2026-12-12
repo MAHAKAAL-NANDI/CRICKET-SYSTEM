@@ -75,10 +75,10 @@ def discover_market(selection):
                 continue
             if not market.get("marketHash"):
                 continue
-            teams = {norm(market.get("teamOneName")), norm(market.get("teamTwoName"))}
             outcomes = {norm(market.get("outcomeOneName")), norm(market.get("outcomeTwoName"))}
-            # Strict exact two-team outcomes reject spreads, totals, props and handicap markets.
-            if "" in teams or "" in outcomes or teams != expected or outcomes != expected:
+            # Match only the two exact participant names in the binary outcomes.
+            # SX event-level teamOneName/teamTwoName fields are not consistently populated.
+            if "" in outcomes or outcomes != expected:
                 continue
             if str(market.get("type", "")).strip() == "201":
                 continue
