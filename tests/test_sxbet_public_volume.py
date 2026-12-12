@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from sxbet_public_volume import fetch_market_volume, SXBetError
+from cricket_monitor.sxbet_public_volume import fetch_market_volume, SXBetError
 
 HASH = "0x" + "a" * 64
 
@@ -14,8 +14,8 @@ def row(trade_id, outcome_one, stake="1500000"):
         "isBettingOutcomeOne": outcome_one,
         "isParlay": False,
         "totalStake": stake,
-        "teamOneName": "Player A",
-        "teamTwoName": "Player B",
+        "teamOneName": "Team A",
+        "teamTwoName": "Team B",
     }
 
 
@@ -30,7 +30,7 @@ def test_aggregates_both_binary_outcomes_and_deduplicates():
         calls.append(params)
         return pages[len(calls) - 1]
 
-    result = fetch_market_volume(HASH, "Player A", "Player B", request_fn=fake)
+    result = fetch_market_volume(HASH, "Team A", "Team B", request_fn=fake)
     assert result.outcome_one_usdc == Decimal("3.5")
     assert result.outcome_two_usdc == Decimal("1.5")
     assert result.total_usdc == Decimal("5.0")
@@ -44,7 +44,7 @@ def test_rejects_market_mismatch():
         return {"status": "success", "data": {"trades": [dict(row("t1", True), marketHash="0x" + "b" * 64)]}}
 
     with pytest.raises(SXBetError, match="marketHash mismatch"):
-        fetch_market_volume(HASH, "Player A", "Player B", request_fn=fake)
+        fetch_market_volume(HASH, "Team A", "Team B", request_fn=fake)
 
 
 def test_rejects_missing_trade_id():
@@ -54,7 +54,7 @@ def test_rejects_missing_trade_id():
         return {"status": "success", "data": {"trades": [r]}}
 
     with pytest.raises(SXBetError, match="no tradeId"):
-        fetch_market_volume(HASH, "Player A", "Player B", request_fn=fake)
+        fetch_market_volume(HASH, "Team A", "Team B", request_fn=fake)
 
 
 def test_rejects_incomplete_pagination():
@@ -62,4 +62,4 @@ def test_rejects_incomplete_pagination():
         return {"status": "success", "data": {"trades": [], "nextKey": "more"}}
 
     with pytest.raises(SXBetError, match="exceeded max_pages"):
-        fetch_market_volume(HASH, "Player A", "Player B", max_pages=1, request_fn=fake)
+        fetch_market_volume(HASH, "Team A", "Team B", max_pages=1, request_fn=fake)
