@@ -61,11 +61,29 @@ def get_json(path, params):
 
 def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
+    # Never hard-code SX sport IDs: resolve Cricket from the public catalog.
+    sports_payload = get_json("/sports", {})
+    sports = sports_payload.get("data")
+    if not isinstance(sports, list):
+        raise SXBetError("SX Bet sports catalog has no data array.")
+    cricket_ids = []
+    for sport in sports:
+        if not isinstance(sport, dict):
+            continue
+        label = norm(sport.get("label") or sport.get("name"))
+        if label == "cricket" and sport.get("sportId") is not None:
+            cricket_ids.append(str(sport["sportId"]))
+    if len(cricket_ids) != 1:
+        raise SXBetError(f"Could not resolve one exact Cricket sport ID from SX catalog; matches={cricket_ids!r}")
+    cricket_id = cricket_ids[0]
+
     cursor, candidates = "", []
     pages = market_rows = 0
     statuses, sport_ids, samples = {}, {}, []
     for _ in range(20):
-        params = {"sportIds": "15", "liveOnly": "true", "pageSize": "100"}
+        # Do not use liveOnly: it can hide upcoming ACTIVE markets and is not
+        # required for continuous in-play updates once the market is LIVE.
+        params = {"sportIds": cricket_id, "pageSize": "100"}
         if cursor:
             params["paginationKey"] = cursor
         payload = get_json("/markets/active", params)
@@ -77,7 +95,7 @@ def discover_market(selection):
             if not isinstance(market, dict):
                 continue
             market_rows += 1
-            status = str(market.get("status") or "MISSING")
+            status = str(market.get("status") or "MISSING").upper()
             statuses[status] = statuses.get(status, 0) + 1
             sid = str(market.get("sportId") or market.get("sport") or "MISSING")
             sport_ids[sid] = sport_ids.get(sid, 0) + 1
@@ -99,8 +117,8 @@ def discover_market(selection):
             break
     else:
         raise SXBetError("SX Bet active-market pagination exceeded safety limit.")
-    LOG.info("SX discovery diagnostics fixture=%s v %s pages=%d rows=%d statuses=%s sportIds=%s samples=%s exactCandidates=%d",
-             selection["team_a"], selection["team_b"], pages, market_rows, statuses, sport_ids,
+    LOG.info("SX discovery diagnostics fixture=%s v %s cricketSportId=%s pages=%d rows=%d statuses=%s sportIds=%s samples=%s exactCandidates=%d",
+             selection["team_a"], selection["team_b"], cricket_id, pages, market_rows, statuses, sport_ids,
              json.dumps(samples, ensure_ascii=False), len(candidates))
     if len(candidates) != 1:
         if len(candidates) > 1:
