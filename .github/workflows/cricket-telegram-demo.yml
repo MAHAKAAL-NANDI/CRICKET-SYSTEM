@@ -1,0 +1,47 @@
+name: One-time Cricket Telegram Demo
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cricket-telegram-demo.yml'
+permissions:
+  contents: read
+jobs:
+  send-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send clearly labelled cricket demo notification
+        env:
+          CRICKET_TELEGRAM_BOT_TOKEN: ${{ secrets.CRICKET_TELEGRAM_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          token = os.environ.get("CRICKET_TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = "1834313082"
+          if not token:
+              raise SystemExit("CRICKET_TELEGRAM_BOT_TOKEN secret is missing.")
+          message = (
+              "🏏 CRICKET MARKET VOLUME — DEMO TEST ONLY\n"
+              "SAMPLE FIGURES ONLY — NOT LIVE EXCHANGE DATA\n\n"
+              "Tournament: Demo T20 Tournament\n"
+              "Match: Demo Team A v Demo Team B\n\n"
+              "TOTAL MARKET VOLUME (A + B): £546,166.90\n"
+              "Demo Team A matched: £445,097.53\n"
+              "Demo Team B matched: £101,069.37\n\n"
+              "Demo Team A odds: 1.85\n"
+              "Demo Team B odds: 2.10\n"
+              "Last update: DEMO\n\n"
+              "These values are illustrative only. Live cricket volume is not currently verified."
+          )
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=json.dumps({"chat_id": chat_id, "text": message}).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              result = json.loads(response.read().decode())
+          if not result.get("ok"):
+              raise SystemExit("Telegram rejected the cricket demo notification.")
+          print("CRICKET_TELEGRAM_DEMO_ACCEPTED message_id=" + str(result["result"].get("message_id", "unknown")))
+          PY
