@@ -32,6 +32,8 @@ def test_discovery_falls_back_to_full_league_catalogue_and_includes_prematch(mon
         if path == "/fixture/active":
             return {"status": "success", "data": []}
         if path == "/markets/active":
+            if "leagueId" in params:
+                return {"status": "success", "data": {"markets": []}}
             assert params.get("sportIds") == "15"
             assert "liveOnly" not in params
             return {"status": "success", "data": {"markets": [market()]}}
