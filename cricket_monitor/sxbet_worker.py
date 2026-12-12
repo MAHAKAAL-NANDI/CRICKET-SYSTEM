@@ -79,7 +79,7 @@ def discover_market(selection):
         raise SXBetError(f"Could not resolve one exact Cricket sport ID from SX catalog; matches={cricket_ids!r}")
     cricket_id = cricket_ids[0]
 
-    leagues_payload = get_json("/leagues/active", {"sportId": cricket_id})
+    leagues_payload = get_json("/leagues", {"sportId": cricket_id})
     leagues = leagues_payload.get("data")
     if not isinstance(leagues, list):
         raise SXBetError("SX Bet active-leagues response has no data array.")
