@@ -100,8 +100,10 @@ def _fixture_names(row):
     """Extract participant names from documented fixture fields and nested labels."""
     if not isinstance(row, dict):
         return "", ""
-    one = row.get("teamOneName") or row.get("outcomeOneName") or row.get("team1Name")
-    two = row.get("teamTwoName") or row.get("outcomeTwoName") or row.get("team2Name")
+    one = (row.get("participantOneName") or row.get("teamOneName")
+           or row.get("outcomeOneName") or row.get("team1Name"))
+    two = (row.get("participantTwoName") or row.get("teamTwoName")
+           or row.get("outcomeTwoName") or row.get("team2Name"))
     if not one or not two:
         outcomes = row.get("outcomes")
         if isinstance(outcomes, list) and len(outcomes) == 2:
