@@ -172,6 +172,9 @@ def discover_market(selection):
         LOG.info("SX active fixtures leagueId=%s label=%s rows=%d teams=%s",
                  league_id, str(league.get("label") or league.get("name") or ""), len(fixtures),
                  ["/".join(_fixture_names(row)) for row in fixtures if isinstance(row, dict)])
+        if fixtures and isinstance(fixtures[0], dict):
+            LOG.info("SX fixture schema sample leagueId=%s row=%s",
+                     league_id, json.dumps(fixtures[0], ensure_ascii=False)[:1200])
 
         matching_events = []
         for fixture in fixtures:
