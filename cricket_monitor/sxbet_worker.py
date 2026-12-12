@@ -289,7 +289,7 @@ def discover_active_market(selection):
     pagination_key = None
     scanned = 0
     for page in range(100):
-        params = {"sportIds": str(sport_id), "pageSize": "100"}
+        params = {"pageSize": "100"}
         if pagination_key:
             params["paginationKey"] = pagination_key
         payload = get_json("/markets/active", params)
