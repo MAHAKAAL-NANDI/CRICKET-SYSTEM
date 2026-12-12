@@ -21,7 +21,8 @@ BASE = "https://api.sx.bet"
 DB_PATH = Path(os.getenv("STATE_DB", "/data/sxbet-cricket.sqlite3"))
 SAMPLE_SECONDS = max(5.0, float(os.getenv("SX_SAMPLE_SECONDS", "5")))
 REPORT_SECONDS = max(60.0, float(os.getenv("SX_REPORT_SECONDS", "300")))
-DISCOVERY_SECONDS = max(30.0, float(os.getenv("SX_DISCOVERY_SECONDS", "60")))
+MARKET_SCAN_SECONDS = max(30.0, float(os.getenv("SX_MARKET_SCAN_SECONDS", "60")))
+DISCOVERY_SECONDS = max(60.0, float(os.getenv("SX_DISCOVERY_SECONDS", "600")))
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -144,6 +145,15 @@ def discover_market(selection):
     leagues_payload = get_json("/leagues/active", {"sportId": sport_id})
     leagues = _rows(leagues_payload)
     LOG.info("SX active cricket leagues: sportId=%s count=%d", sport_id, len(leagues))
+    if not leagues:
+        # The active-league index is cached; inspect the full league catalogue
+        # as a fallback so newly scheduled cricket fixtures are not missed.
+        try:
+            leagues = _rows(get_json("/leagues", {"sportId": sport_id}))
+            LOG.info("SX full cricket league catalogue fallback: sportId=%s count=%d",
+                     sport_id, len(leagues))
+        except Exception as exc:
+            LOG.warning("SX full cricket league catalogue failed (%s)", type(exc).__name__)
 
     for league in leagues:
         if not isinstance(league, dict):
@@ -219,7 +229,9 @@ def discover_market(selection):
         pagination_key = None
         scanned = 0
         for page in range(100):
-            params = {"liveOnly": "true", "pageSize": "100"}
+            # Include pre-match and in-play active markets. liveOnly=true would
+            # hide upcoming fixtures until the event is already in play.
+            params = {"sportIds": str(sport_id), "pageSize": "100"}
             if pagination_key:
                 params["paginationKey"] = pagination_key
             try:
@@ -265,6 +277,51 @@ def discover_market(selection):
                       selection["team_a"], selection["team_b"])
         return None
     return candidates[0]
+
+
+def discover_active_market(selection):
+    """Fast exact-match scan of all active Cricket markets, including pre-match."""
+    expected = {norm(selection["team_a"]), norm(selection["team_b"])}
+    sport_id = cricket_sport_id()
+    candidates, seen_hashes = [], set()
+    pagination_key = None
+    scanned = 0
+    for page in range(100):
+        params = {"sportIds": str(sport_id), "pageSize": "100"}
+        if pagination_key:
+            params["paginationKey"] = pagination_key
+        payload = get_json("/markets/active", params)
+        markets = _rows(payload, "markets")
+        scanned += len(markets)
+        for market in markets:
+            if not isinstance(market, dict):
+                continue
+            market_sport = market.get("sportId")
+            if market_sport is not None and str(market_sport) != str(sport_id):
+                continue
+            labels = _market_outcome_names(market)
+            if len(labels) != 2 or {norm(labels[0]), norm(labels[1])} != expected:
+                continue
+            if str(market.get("status") or "").upper() not in {"LIVE", "ACTIVE"}:
+                continue
+            market_hash = str(market.get("marketHash") or "").lower()
+            if not market_hash or market_hash in seen_hashes:
+                continue
+            market_type = str(market.get("type") or "").casefold()
+            if market_type in {"201", "spread", "total", "over_under", "handicap"}:
+                continue
+            normalized = dict(market)
+            normalized["outcomeOneName"], normalized["outcomeTwoName"] = labels
+            candidates.append(normalized)
+            seen_hashes.add(market_hash)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        pagination_key = data.get("nextKey") if isinstance(data, dict) else None
+        if not pagination_key:
+            break
+    LOG.info("SX minute market scan: sportId=%s scanned=%d exactWinnerMarkets=%d fixture=%s v %s",
+             sport_id, scanned, len(candidates), selection["team_a"], selection["team_b"])
+    return candidates[0] if len(candidates) == 1 else None
+
 
 class Telegram:
     def __init__(self):
@@ -326,7 +383,7 @@ def report_text(selection, market, volume):
 class Worker:
     def __init__(self, selections, db, telegram):
         self.selections, self.db, self.telegram = selections, db, telegram
-        self.markets, self.last_discovery = {}, 0.0
+        self.markets, self.last_discovery, self.last_market_scan = {}, 0.0, 0.0
 
     def discover(self):
         found = {}
@@ -340,6 +397,22 @@ class Worker:
             else:
                 LOG.info("No unique active exact winner market with volume: %s", fixture)
         self.markets, self.last_discovery = found, time.monotonic()
+
+    def scan_active_markets(self):
+        found = {}
+        for selection in self.selections:
+            fixture = f"{selection['team_a']} v {selection['team_b']}"
+            try:
+                market = discover_active_market(selection)
+                if market:
+                    found[fixture] = market
+                    LOG.info("Active SX cricket market confirmed: %s hash=%s",
+                             fixture, market["marketHash"])
+                else:
+                    LOG.info("No unique active exact winner market yet: %s", fixture)
+            except Exception:
+                LOG.exception("SX minute market scan failed safely for %s", fixture)
+        self.markets, self.last_market_scan = found, time.monotonic()
 
     def process(self, selection):
         fixture = f"{selection['team_a']} v {selection['team_b']}"
@@ -380,6 +453,8 @@ class Worker:
             try:
                 if not self.last_discovery or started - self.last_discovery >= DISCOVERY_SECONDS:
                     await asyncio.to_thread(self.discover)
+                if not self.last_market_scan or started - self.last_market_scan >= MARKET_SCAN_SECONDS:
+                    await asyncio.to_thread(self.scan_active_markets)
                 for selection in self.selections:
                     try:
                         await asyncio.to_thread(self.process, selection)
@@ -397,8 +472,8 @@ async def main():
     if not os.getenv("CRICKET_TELEGRAM_BOT_TOKEN") or not os.getenv("CRICKET_TELEGRAM_CHAT_ID"):
         raise RuntimeError("Missing cricket Telegram credentials.")
     selections = load_selections()
-    LOG.info("SX cricket worker started: fixtures=%d sample=%ss report_edit=%ss discovery=%ss",
-             len(selections), SAMPLE_SECONDS, REPORT_SECONDS, DISCOVERY_SECONDS)
+    LOG.info("SX cricket worker started: fixtures=%d sample=%ss report_edit=%ss market_scan=%ss catalogue_refresh=%ss",
+             len(selections), SAMPLE_SECONDS, REPORT_SECONDS, MARKET_SCAN_SECONDS, DISCOVERY_SECONDS)
     LOG.info("Native USDC stake by exact binary outcome; not Betfair BACK/LAY matched volume.")
     await Worker(selections, init_db(), Telegram()).run()
 
