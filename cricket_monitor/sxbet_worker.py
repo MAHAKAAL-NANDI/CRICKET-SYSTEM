@@ -59,17 +59,26 @@ def get_json(path, params):
     return payload
 
 
+def _rows(payload, key=None):
+    """Normalize SX catalogue responses without assuming one envelope shape."""
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        if key and isinstance(data.get(key), list):
+            return data[key]
+        for candidate in ("leagues", "fixtures", "events", "markets"):
+            if isinstance(data.get(candidate), list):
+                return data[candidate]
+    if isinstance(payload, dict) and key and isinstance(payload.get(key), list):
+        return payload[key]
+    return []
+
+
 def discover_market(selection):
     expected = {norm(selection["team_a"]), norm(selection["team_b"])}
-    # Resolve the sport ID from SX's catalogue, then query the active-market
-    # endpoint directly by sportIds. The previous league-by-league scan used
-    # /leagues (all supported leagues) and returned empty pages for every
-    # league; sportIds is the documented market discovery filter and also
-    # avoids silently missing markets when league metadata lags.
     sports_payload = get_json("/sports", {})
-    sports = sports_payload.get("data")
-    if not isinstance(sports, list):
-        raise SXBetError("SX Bet sports catalog has no data array.")
+    sports = _rows(sports_payload)
     cricket_ids = []
     for sport in sports:
         if not isinstance(sport, dict):
@@ -81,68 +90,67 @@ def discover_market(selection):
         raise SXBetError(f"Could not resolve one exact Cricket sport ID from SX catalog; matches={cricket_ids!r}")
     cricket_id = cricket_ids[0]
 
+    # SX's developer guide specifies sports -> leagues -> fixtures -> markets.
+    # The prior sportIds-only query returned a valid empty page in production.
+    leagues_payload = get_json("/leagues", {"sportId": cricket_id})
+    leagues = _rows(leagues_payload)
+    if not leagues:
+        # Some SX deployments expose only currently active leagues at this route.
+        leagues = _rows(get_json("/leagues/active", {"sportId": cricket_id}))
+    league_ids = sorted({str(x.get("leagueId")) for x in leagues
+                         if isinstance(x, dict) and x.get("leagueId") is not None})
     candidates, seen_hashes = [], set()
-    cursor = ""
-    pages = market_rows = 0
-    statuses, league_ids, samples = {}, set(), []
-    for _ in range(20):
-        params = {"sportIds": cricket_id, "pageSize": "100"}
-        if cursor:
-            params["paginationKey"] = cursor
-        payload = get_json("/markets/active", params)
-        data = payload.get("data")
-        if not isinstance(data, dict) or not isinstance(data.get("markets"), list):
-            raise SXBetError("SX Bet active-market response has no data.markets array.")
-        pages += 1
-        for market in data["markets"]:
-            if not isinstance(market, dict):
+    diagnostics = []
+    for league_id in league_ids:
+        fixture_payload = get_json("/fixtures", {"leagueId": league_id})
+        fixtures = _rows(fixture_payload)
+        if not fixtures:
+            # Documented active-fixture endpoint uses the singular path.
+            fixtures = _rows(get_json("/fixture/active", {"leagueId": league_id}))
+        for fixture in fixtures:
+            if not isinstance(fixture, dict):
                 continue
-            market_rows += 1
-            status = str(market.get("status") or "MISSING").upper()
-            statuses[status] = statuses.get(status, 0) + 1
-            if market.get("leagueId") is not None:
-                league_ids.add(str(market["leagueId"]))
-            names = (str(market.get("outcomeOneName") or ""), str(market.get("outcomeTwoName") or ""))
-            if len(samples) < 12:
-                samples.append({
-                    "status": status,
-                    "sportId": market.get("sportId"),
-                    "leagueId": market.get("leagueId"),
-                    "type": market.get("type"),
-                    "gameLabel": market.get("gameLabel") or market.get("label"),
-                    "outcomes": names,
-                })
-            if status not in {"ACTIVE", "LIVE"} or not market.get("marketHash"):
+            names = (
+                str(fixture.get("teamOneName") or fixture.get("outcomeOneName") or fixture.get("team1Name") or ""),
+                str(fixture.get("teamTwoName") or fixture.get("outcomeTwoName") or fixture.get("team2Name") or ""),
+            )
+            event_hash = str(fixture.get("eventHash") or fixture.get("sportXeventId") or fixture.get("eventId") or "")
+            if len(diagnostics) < 12:
+                diagnostics.append({"leagueId": league_id, "teams": names, "event": event_hash})
+            if not event_hash or {norm(names[0]), norm(names[1])} != expected:
                 continue
-            outcomes = {norm(names[0]), norm(names[1])}
-            # Exact participant matching only; no fuzzy matching.
-            if "" in outcomes or outcomes != expected:
-                continue
-            if str(market.get("type", "")).strip() == "201":
-                continue
-            market_hash = str(market["marketHash"]).lower()
-            if market_hash not in seen_hashes:
-                candidates.append(market)
-                seen_hashes.add(market_hash)
-        cursor = str(data.get("nextKey") or payload.get("nextKey") or "")
-        if not cursor:
-            break
-    else:
-        raise SXBetError("SX Bet cricket market pagination exceeded safety limit.")
-    LOG.info(
-        "SX discovery diagnostics fixture=%s v %s cricketSportId=%s pages=%d rows=%d "
-        "statuses=%s leagueIds=%s samples=%s exactCandidates=%d",
-        selection["team_a"], selection["team_b"], cricket_id, pages, market_rows,
-        statuses, json.dumps(sorted(league_ids)),
-        json.dumps(samples, ensure_ascii=False), len(candidates)
-    )
+            # Official guide uses eventHash; API reference names the filter eventId.
+            market_payload = get_json("/markets/active", {"eventHash": event_hash, "pageSize": "100"})
+            markets = _rows(market_payload, "markets")
+            if not markets:
+                market_payload = get_json("/markets/active", {"eventId": event_hash, "pageSize": "100"})
+                markets = _rows(market_payload, "markets")
+            for market in markets:
+                if not isinstance(market, dict):
+                    continue
+                status = str(market.get("status") or "").upper()
+                outcomes = {
+                    norm(market.get("outcomeOneName")),
+                    norm(market.get("outcomeTwoName")),
+                }
+                if status not in {"ACTIVE", "LIVE"} or outcomes != expected:
+                    continue
+                if not market.get("marketHash") or str(market.get("type", "")).strip() == "201":
+                    continue
+                market_hash = str(market["marketHash"]).lower()
+                if market_hash not in seen_hashes:
+                    candidates.append(market)
+                    seen_hashes.add(market_hash)
+
+    LOG.info("SX league/fixture discovery fixture=%s v %s sportId=%s leagues=%d leagueIds=%s samples=%s exactCandidates=%d",
+             selection["team_a"], selection["team_b"], cricket_id, len(league_ids),
+             json.dumps(league_ids), json.dumps(diagnostics, ensure_ascii=False), len(candidates))
     if len(candidates) != 1:
         if len(candidates) > 1:
             LOG.error("Ambiguous exact match-winner markets; suppressing volume for %s v %s",
                       selection["team_a"], selection["team_b"])
         return None
     return candidates[0]
-
 
 class Telegram:
     def __init__(self):
