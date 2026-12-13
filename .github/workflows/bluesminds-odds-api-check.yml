@@ -1,0 +1,89 @@
+name: BluesMinds-issued Odds-API credential check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  credential-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Odds-API authentication and account entitlements
+        env:
+          ODDS_API_KEY: ${{ secrets.BLUESMINDS_ODDS_API_KEY }}
+        run: |
+          if [ -z "$ODDS_API_KEY" ]; then
+            echo "RESULT=SECRET_MISSING"
+            echo "Add the BluesMinds-issued Odds-API key as the GitHub Actions secret BLUESMINDS_ODDS_API_KEY, then run this workflow again."
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          key = os.environ["ODDS_API_KEY"]
+          base = "https://api.odds-api.net/v1"
+
+          def check(path, label):
+              req = urllib.request.Request(
+                  base + path,
+                  headers={"X-API-Key": key, "Accept": "application/json"},
+                  method="GET",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      status = response.status
+                      raw = response.read()
+              except urllib.error.HTTPError as exc:
+                  status = exc.code
+                  raw = exc.read()
+              except Exception as exc:
+                  print(f"{label}_RESULT=NETWORK_ERROR")
+                  print(f"{label}_ERROR_TYPE={type(exc).__name__}")
+                  return False
+
+              print(f"{label}_HTTP={status}")
+              try:
+                  data = json.loads(raw.decode("utf-8"))
+              except Exception:
+                  print(f"{label}_BODY=NON_JSON")
+                  return False
+
+              if status == 200 and isinstance(data, dict):
+                  if label == "USAGE":
+                      for field in ("plan", "pricing_model", "api_credits_used",
+                                    "api_credits_limit", "stream_hours_used",
+                                    "stream_hours_limit", "exceeded"):
+                          if field in data:
+                              print(f"USAGE_{field.upper()}={data[field]}")
+                  else:
+                      for field in ("responses", "sse", "streams", "exchanges"):
+                          if field in data:
+                              print(f"LIMITS_{field.upper()}={json.dumps(data[field], separators=(',', ':'))}")
+                      bets = data.get("bets")
+                      if isinstance(bets, dict):
+                          print(f"LIMITS_BETS_ENABLED={bets.get('enabled', 'not_returned')}")
+                          print(f"LIMITS_BETS_BOOKMAKERS={','.join(map(str, bets.get('bookmakers', [])))}")
+                  print(f"{label}_RESULT=OK")
+                  return True
+
+              # Print only a machine-readable error code; never dump response bodies.
+              code = data.get("code") if isinstance(data, dict) else None
+              if code:
+                  print(f"{label}_ERROR_CODE={str(code)[:80]}")
+              if status == 401:
+                  print(f"{label}_RESULT=INVALID_OR_UNRECOGNISED_KEY")
+              elif status == 403:
+                  print(f"{label}_RESULT=KEY_RECOGNISED_BUT_ACCESS_DENIED")
+              else:
+                  print(f"{label}_RESULT=FAILED")
+              return False
+
+          usage_ok = check("/usage", "USAGE")
+          if usage_ok:
+              check("/limits", "LIMITS")
+          else:
+              print("LIMITS_SKIPPED=USAGE_AUTHENTICATION_FAILED")
+          PY
