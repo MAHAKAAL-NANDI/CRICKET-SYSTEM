@@ -114,7 +114,8 @@ async def main():
     for n in ("CRICKET_TELEGRAM_BOT_TOKEN","CRICKET_TELEGRAM_CHAT_ID"):
         if not os.getenv(n): raise RuntimeError("Missing "+n)
     data=json.loads(Path("config/selected_matches.json").read_text()); ms=data.get("matches") or []
-    if len(ms)!=1: raise RuntimeError("Expected one explicitly selected cricket match.")
-    LOG.info("SportBex Betfair cricket worker starting; poll=5s; Telegram refresh=300s; match=%s v %s",ms[0]["team_a"],ms[0]["team_b"])
-    await Worker(ms[0],dbopen(),Bot()).run()
+    if not ms: raise RuntimeError("No explicitly selected cricket matches.")
+    LOG.info("SportBex Betfair cricket worker starting; poll=5s; Telegram refresh=300s; matches=%s", " | ".join(m["team_a"]+" v "+m["team_b"] for m in ms))
+    bot=Bot()
+    await asyncio.gather(*(Worker(m,dbopen(),bot).run() for m in ms))
 if __name__=="__main__": asyncio.run(main())
