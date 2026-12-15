@@ -45,7 +45,7 @@ class Worker:
             comp=c.get("competition") or {}; cid=str(comp.get("id") or "")
             if not cid: continue
             for er in items(api("/betfair/event-list/4/"+cid)):
-                ev=er.get("event") or {}; parts=re.split(r"\\s+(?:v|vs\\.?|versus)\\s+",str(ev.get("name","")),maxsplit=1,flags=re.I)
+                ev=er.get("event") or {}; parts=re.split(r"\s+(?:v|vs\.?|versus)\s+",str(ev.get("name","")),maxsplit=1,flags=re.I)
                 if len(parts)==2 and {norm(parts[0]),norm(parts[1])}==wanted: found.append((str(ev.get("id")),ev))
         if len(found)>1:
             live=[x for x in found if x[1].get("inplay") is True]
