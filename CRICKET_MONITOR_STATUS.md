@@ -22,8 +22,8 @@
 - The worker starts from a fresh snapshot after every reconnect and answers provider JSON ping frames with the required action=pong.
 - The stream's quiet periods are sampled from the local book every second; sampling does not require a market-change frame every second.
 
-## Deployment blocker
-Railway project `cricket-market-monitor` exists, but has no services. Creating the service from `mantydas6-8016773981/cricket-market-monitor` failed because Railway's GitHub App cannot read this private repository. Grant the Railway GitHub App access to this repository, then retry service creation.
+## Historical deployment note
+The initial Railway service-creation attempt used the former repository path `mantydas6-8016773981/cricket-market-monitor` and reported that the Railway GitHub App could not access that private repository. The current source repository is `MAHAKAAL-NANDI/CRICKET-SYSTEM`. Confirm the current Railway GitHub App repository access and service state in Railway before treating deployment as complete.
 
 After the service exists:
 1. Attach a persistent volume at `/data` for SQLite state.
