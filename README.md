@@ -4,7 +4,7 @@
 - Provider: Odds-API.net Betfair exchange snapshots (`https://api.odds-api.net/v1`).
 - Market: exact two-team Betfair `Match Odds`; runner-level `traded_volume` only.
 - Currency: use the provider's explicit market currency; GBP is displayed as £ when supplied.
-- Sampling: every 5 seconds.
+- Sampling: every 1 second.
 - Telegram: send one report when a selected live market is first found, then edit the same message every 5 minutes.
 - State: SQLite at `/data/cricket-monitor.sqlite3` on the Railway persistent volume.
 - Maximum: two operator-selected fixtures; no automatic fixture additions.
