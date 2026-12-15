@@ -131,11 +131,29 @@ class Worker:
         self.db.execute("INSERT OR REPLACE INTO sportbex_state VALUES(?,?,?,?,?,?,0)",(eid,s["market"],mid,now,s["a"],s["b"])); self.db.commit()
         LOG.info("Telegram alert updated: event=%s market=%s A=%.2f B=%.2f total=%.2f",eid,s["market"],s["a"],s["b"],s["total"])
     async def run(self):
+        discovery_retry_at=0
         while True:
             start=time.monotonic()
-            if not self.last_discovery or start-self.last_discovery>=120: await asyncio.to_thread(self.discover)
-            try: await self.cycle()
-            except Exception: LOG.exception("SportBex cricket cycle failed")
+            if not self.hit and start>=discovery_retry_at and (not self.last_discovery or start-self.last_discovery>=300):
+                try:
+                    await asyncio.to_thread(self.discover)
+                    discovery_retry_at=0
+                except Exception as exc:
+                    # Provider throttling/outage must never terminate the whole monitor.
+                    discovery_retry_at=time.monotonic()+300
+                    self.last_discovery=time.monotonic()
+                    LOG.exception("SportBex discovery failed for %s v %s; will retry in 5 minutes: %s",
+                                  self.m["team_a"],self.m["team_b"],exc)
+            elif self.hit and start-self.last_discovery>=600:
+                try:
+                    await asyncio.to_thread(self.discover)
+                except Exception:
+                    LOG.exception("SportBex rediscovery failed; keeping the last known event")
+                    self.last_discovery=time.monotonic()
+            try:
+                await self.cycle()
+            except Exception:
+                LOG.exception("SportBex cricket cycle failed")
             await asyncio.sleep(max(0,5-(time.monotonic()-start)))
 async def main():
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(name)s %(message)s")
