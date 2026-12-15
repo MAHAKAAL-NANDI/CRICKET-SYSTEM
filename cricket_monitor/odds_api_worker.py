@@ -58,8 +58,8 @@ def load_selections() -> list[dict[str, str]]:
     path = Path(os.getenv("SELECTION_FILE", "config/selected_matches.json"))
     data = json.loads(path.read_text(encoding="utf-8"))
     matches = data.get("matches")
-    if not isinstance(matches, list) or not matches or len(matches) > 2:
-        raise RuntimeError("Selection must contain one or two operator-selected matches.")
+    if not isinstance(matches, list) or len(matches) > 2:
+        raise RuntimeError("Selection must be a list containing zero, one, or two operator-selected matches.")
     out, seen = [], set()
     for item in matches:
         a, b = str(item.get("team_a", "")).strip(), str(item.get("team_b", "")).strip()
@@ -200,8 +200,8 @@ class Telegram:
         if self.dry_run:
             self.token, self.chat_id = "", "dry-run"
         else:
-            self.token = os.environ["CRICKET_TELEGRAM_BOT_TOKEN"]
-            self.chat_id = os.environ["CRICKET_TELEGRAM_CHAT_ID"]
+            self.token = os.getenv("CRICKET_TELEGRAM_BOT_TOKEN", "").strip()
+            self.chat_id = os.getenv("CRICKET_TELEGRAM_CHAT_ID", "").strip()
 
     def call(self, method: str, payload: dict) -> dict:
         request = urllib.request.Request(
@@ -520,6 +520,29 @@ class Worker:
 
     async def run(self) -> None:
         while True:
+            try:
+                latest_selections = load_selections()
+            except Exception as exc:
+                LOG.error("Invalid operator selection file; monitoring paused safely: %s", exc)
+                await asyncio.sleep(30.0)
+                continue
+            if latest_selections != self.selections:
+                self.selections = latest_selections
+                self.events = {}
+                self.last_discovery = 0.0
+                LOG.info("Operator selection list changed; active fixtures=%d", len(self.selections))
+            if not self.selections:
+                LOG.info("Waiting for operator-supplied cricket match list; no fixtures will be auto-added.")
+                await asyncio.sleep(30.0)
+                continue
+            if not os.getenv("ODDS_API_KEY", "").strip():
+                LOG.warning("Waiting for ODDS_API_KEY; no provider requests will be made.")
+                await asyncio.sleep(30.0)
+                continue
+            if not os.getenv("CRICKET_TELEGRAM_BOT_TOKEN", "").strip() or not os.getenv("CRICKET_TELEGRAM_CHAT_ID", "").strip():
+                LOG.error("Waiting for CRICKET_TELEGRAM_BOT_TOKEN and CRICKET_TELEGRAM_CHAT_ID.")
+                await asyncio.sleep(30.0)
+                continue
             started = time.monotonic()
             if not self.last_discovery or started - self.last_discovery >= DISCOVERY_SECONDS:
                 await asyncio.to_thread(self.discover)
@@ -541,16 +564,8 @@ async def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     selections = load_selections()
-    if not selections:
-        raise RuntimeError("No operator-selected matches configured; refusing automatic fixture additions.")
-    if not os.getenv("ODDS_API_KEY"):
-        raise RuntimeError("Missing required environment variable: ODDS_API_KEY")
-    if os.getenv("ODDS_API_DRY_RUN") != "1":
-        for name in ("CRICKET_TELEGRAM_BOT_TOKEN", "CRICKET_TELEGRAM_CHAT_ID"):
-            if not os.getenv(name):
-                raise RuntimeError(f"Missing required environment variable: {name}")
     LOG.info(
-        "Odds-API.net cricket monitor started: selected=%d sample=%ss Telegram_edit=%ss source_max_age=%ss",
+        "Odds-API.net cricket monitor process started: selected=%d sample=%ss Telegram_edit=%ss source_max_age=%ss",
         len(selections), SAMPLE_SECONDS, REPORT_SECONDS, MAX_SOURCE_AGE_SECONDS,
     )
     LOG.info(
