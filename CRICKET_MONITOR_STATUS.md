@@ -1,6 +1,6 @@
 # Cricket Monitor Status
 
-**Status: IMPLEMENTED, NOT YET DEPLOYED OR LIVE.** The continuous Betfair worker is in the repository, but Railway could not access the private GitHub repository during deployment creation. No service or live process was created.
+**Status: IMPLEMENTED, NOT YET DEPLOYED OR LIVE (per the last recorded deployment check).** The continuous Betfair worker is in this repository. The earlier Railway connection attempt used a former private repository path; the current source repository is `MAHAKAAL-NANDI/CRICKET-SYSTEM`. The present Railway service state has not been independently verified here.
 
 ## Provider contract verified
 - Provider support confirmed each Match Odds runner has its own cumulative `matched` value, equal to Betfair `totalMatched`, denominated in GBP.
@@ -23,7 +23,7 @@
 - The stream's quiet periods are sampled from the local book every second; sampling does not require a market-change frame every second.
 
 ## Historical deployment note
-The initial Railway service-creation attempt used the former repository path `mantydas6-8016773981/cricket-market-monitor` and reported that the Railway GitHub App could not access that private repository. The current source repository is `MAHAKAAL-NANDI/CRICKET-SYSTEM`. Confirm the current Railway GitHub App repository access and service state in Railway before treating deployment as complete.
+The initial Railway service-creation attempt used a former private repository path and reported that the Railway GitHub App could not access it. The current source repository is `MAHAKAAL-NANDI/CRICKET-SYSTEM`. Confirm the current Railway GitHub App repository access and service state in Railway before treating deployment as complete.
 
 After the service exists:
 1. Attach a persistent volume at `/data` for SQLite state.
