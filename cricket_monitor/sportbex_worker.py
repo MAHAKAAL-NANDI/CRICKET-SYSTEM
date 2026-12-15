@@ -16,9 +16,14 @@ def norm(v): return re.sub(r"[^a-z0-9]+"," ",str(v or "").casefold()).strip()
 # duplicate competition/event-list calls and handle provider throttling safely.
 _API_CACHE={}
 _API_CACHE_LOCK=threading.Lock()
+_API_COOLDOWN_UNTIL=0.0
+_API_COOLDOWN_REASON=""
 def api(path, cache_ttl=0):
+    global _API_COOLDOWN_UNTIL, _API_COOLDOWN_REASON
     if not KEY: raise RuntimeError("Missing sportbex-api-key in Railway.")
     with _API_CACHE_LOCK:
+        if time.monotonic() < _API_COOLDOWN_UNTIL:
+            raise RuntimeError("SportBex trial API cooldown active after HTTP 429; not sending more requests. "+_API_COOLDOWN_REASON)
         cached=_API_CACHE.get(path)
         if cache_ttl and cached and time.monotonic()-cached[0]<cache_ttl:
             return cached[1]
@@ -35,7 +40,14 @@ def api(path, cache_ttl=0):
                 return result
             except urllib.error.HTTPError as exc:
                 last=exc
-                if exc.code not in (429,500,502,503,504) or attempt==4: raise
+                if exc.code==429:
+                    try: detail=exc.read().decode("utf-8","replace")[:500]
+                    except Exception: detail=""
+                    _API_COOLDOWN_UNTIL=time.monotonic()+900
+                    _API_COOLDOWN_REASON=("Provider response: "+detail) if detail else "Provider trial quota/rate limit still active."
+                    LOG.error("SportBex trial API HTTP 429 on %s; pausing ALL API requests for 15 minutes. %s",path,_API_COOLDOWN_REASON)
+                    raise RuntimeError("SportBex trial API returned HTTP 429; global 15-minute cooldown applied. "+_API_COOLDOWN_REASON) from exc
+                if exc.code not in (500,502,503,504) or attempt==4: raise
                 retry=exc.headers.get("Retry-After") if exc.headers else None
                 try: delay=float(retry) if retry else min(30,2**attempt*3)
                 except (TypeError,ValueError): delay=min(30,2**attempt*3)
