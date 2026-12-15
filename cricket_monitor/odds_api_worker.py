@@ -421,7 +421,7 @@ class Worker:
         tournament = html.escape(str(snap["tournament"] or "Not provided"))
 
         return (
-            f" Tournament: {tournament}\\n"
+            f"Tournament: {tournament}\\n"
             f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\\n\\n"
             f"{a}\\n"
             f"  BACK (price / available): {format_levels(snap['a_back'], prefix)}\\n"
