@@ -14,7 +14,7 @@ The selection file `config/selected_matches.json` is empty by design. The worker
 The worker reloads the selection file during operation. It never auto-selects fixtures.
 
 ## Runtime behaviour
-- Samples each selected market every 5 seconds.
+- Samples each selected market every 1 second.
 - Sends the first Telegram report when an exact live market is found.
 - Edits the same Telegram message every 5 minutes.
 - Uses only exact Betfair Match Odds runner-level `traded_volume`.
