@@ -1,4 +1,4 @@
-import asyncio, html, json, logging, os, re, sqlite3, time, urllib.request
+import asyncio, html, json, logging, os, re, sqlite3, time, urllib.request, urllib.error, threading
 from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -11,14 +11,43 @@ IST=ZoneInfo("Asia/Kolkata")
 CURRENCY=os.getenv("SPORTBEX_CURRENCY","GBP").upper()
 
 def norm(v): return re.sub(r"[^a-z0-9]+"," ",str(v or "").casefold()).strip()
-def api(path):
+
+# Discovery endpoints are shared by both match workers. Cache them to avoid
+# duplicate competition/event-list calls and handle provider throttling safely.
+_API_CACHE={}
+_API_CACHE_LOCK=threading.Lock()
+def api(path, cache_ttl=0):
     if not KEY: raise RuntimeError("Missing sportbex-api-key in Railway.")
-    req=urllib.request.Request(BASE+path,headers={"sportbex-api-key":KEY,"Accept":"application/json"})
-    with urllib.request.urlopen(req,timeout=20) as r: x=json.loads(r.read())
-    if isinstance(x,dict):
-        if x.get("status") is False: raise RuntimeError("SportBex API rejected request: "+str(x)[:250])
-        return x.get("data",x)
-    return x
+    with _API_CACHE_LOCK:
+        cached=_API_CACHE.get(path)
+        if cache_ttl and cached and time.monotonic()-cached[0]<cache_ttl:
+            return cached[1]
+        req=urllib.request.Request(BASE+path,headers={"sportbex-api-key":KEY,"Accept":"application/json"})
+        last=None
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(req,timeout=20) as r: x=json.loads(r.read())
+                if isinstance(x,dict):
+                    if x.get("status") is False: raise RuntimeError("SportBex API rejected request: "+str(x)[:250])
+                    result=x.get("data",x)
+                else: result=x
+                if cache_ttl: _API_CACHE[path]=(time.monotonic(),result)
+                return result
+            except urllib.error.HTTPError as exc:
+                last=exc
+                if exc.code not in (429,500,502,503,504) or attempt==4: raise
+                retry=exc.headers.get("Retry-After") if exc.headers else None
+                try: delay=float(retry) if retry else min(30,2**attempt*3)
+                except (TypeError,ValueError): delay=min(30,2**attempt*3)
+                LOG.warning("SportBex throttled/error HTTP %s on %s; retry %s/5 in %.1fs",exc.code,path,attempt+1,delay)
+                time.sleep(delay)
+            except (TimeoutError,urllib.error.URLError) as exc:
+                last=exc
+                if attempt==4: raise
+                delay=min(20,2**attempt*2)
+                LOG.warning("SportBex network error on %s; retry %s/5 in %.1fs: %s",path,attempt+1,delay,exc)
+                time.sleep(delay)
+        raise last
 def items(x):
     if isinstance(x,list): return x
     if isinstance(x,dict) and isinstance(x.get("data"),list): return x["data"]
@@ -41,10 +70,10 @@ class Worker:
     def __init__(self,match,db,bot): self.m=match; self.db=db; self.bot=bot; self.hit=None; self.last_discovery=0
     def discover(self):
         wanted={norm(self.m["team_a"]),norm(self.m["team_b"])}; found=[]
-        for c in items(api("/betfair/competition-list/4")):
+        for c in items(api("/betfair/competition-list/4",cache_ttl=300)):
             comp=c.get("competition") or {}; cid=str(comp.get("id") or "")
             if not cid: continue
-            for er in items(api("/betfair/event-list/4/"+cid)):
+            for er in items(api("/betfair/event-list/4/"+cid,cache_ttl=300)):
                 ev=er.get("event") or {}; parts=re.split(r"\s+(?:v|vs\.?|versus)\s+",str(ev.get("name","")),maxsplit=1,flags=re.I)
                 if len(parts)==2 and {norm(parts[0]),norm(parts[1])}==wanted: found.append((str(ev.get("id")),ev))
         if len(found)>1:
