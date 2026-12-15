@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 BASE = os.getenv("ODDS_API_BASE_URL", "https://api.odds-api.net/v1").rstrip("/")
 DB_PATH = Path(os.getenv("STATE_DB", "/data/cricket-monitor.sqlite3"))
-SAMPLE_SECONDS = 5.0
+SAMPLE_SECONDS = 1.0
 REPORT_SECONDS = 300.0
 DISCOVERY_SECONDS = 120.0
 MAX_SOURCE_AGE_SECONDS = 180.0
