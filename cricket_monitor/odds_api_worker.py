@@ -421,16 +421,16 @@ class Worker:
         tournament = html.escape(str(snap["tournament"] or "Not provided"))
 
         return (
-            f"Tournament: {tournament}\\n"
-            f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\\n\\n"
-            f"{a}\\n"
-            f"  BACK (price / available): {format_levels(snap['a_back'], prefix)}\\n"
-            f"  LAY (price / available): {format_levels(snap['a_lay'], prefix)}\\n"
-            f"  🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\\n\\n"
-            f"{b}\\n"
-            f"  BACK (price / available): {format_levels(snap['b_back'], prefix)}\\n"
-            f"  LAY (price / available): {format_levels(snap['b_lay'], prefix)}\\n"
-            f"  🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\\n\\n"
+            f"Tournament: {tournament}\n"
+            f"TOTAL VOLUME  = {prefix}{snap['total']:,.2f}\n\n"
+            f"{a}\n"
+            f"  BACK (price / available): {format_levels(snap['a_back'], prefix)}\n"
+            f"  LAY (price / available): {format_levels(snap['a_lay'], prefix)}\n"
+            f"  🔴 Matched: {prefix}{snap['team_a']:,.2f}  (change: +{prefix}{da:,.2f})\n\n"
+            f"{b}\n"
+            f"  BACK (price / available): {format_levels(snap['b_back'], prefix)}\n"
+            f"  LAY (price / available): {format_levels(snap['b_lay'], prefix)}\n"
+            f"  🔴 Matched: {prefix}{snap['team_b']:,.2f}  (change: +{prefix}{db:,.2f})\n\n"
             f"Last update: {stamp}"
         )
 
