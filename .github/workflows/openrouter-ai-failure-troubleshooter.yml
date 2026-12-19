@@ -1,6 +1,12 @@
 name: OpenRouter AI Failure Troubleshooter
 on:
   workflow_run:
+    workflows:
+      - "BluesMinds-issued Odds-API credential check"
+      - "Cricket core tests"
+      - "Cricket market monitor"
+      - "Cricket monitor tests"
+      - "One-time Cricket Telegram Demo"
     branches: [main]
     types: [completed]
 permissions:
